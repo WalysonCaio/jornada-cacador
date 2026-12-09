@@ -1750,6 +1750,61 @@
     window.MissaoElite.initLeiSecaStudyPanel = initLeiSecaStudyPanel;
   }
 
+
+  // =========================================================================
+  // r203: Skeleton Loader helper + Tooltips modernos
+  // =========================================================================
+  window.jcSkeletonHtml = function (count = 2) {
+    const n = Math.max(1, Math.min(6, Number(count) || 2));
+    return `<div class="jcSkeletonStack" aria-busy="true" aria-label="Carregando conteúdo">${Array.from({ length: n }, () => `
+      <div class="jcSkeletonCard">
+        <div class="jcSkeletonLine lg"></div>
+        <div class="jcSkeletonLine md"></div>
+        <div class="jcSkeletonLine sm"></div>
+      </div>`).join('')}</div>`;
+  };
+
+  function applyModernTooltips() {
+    const fixedTips = [
+      ['#syncDot', 'Status da sincronização na nuvem'],
+      ['#openSettings', 'Configurar meta diária, dias e lembretes'],
+      ['#openNotifications', 'Central de avisos e revisões pendentes'],
+      ['#openAccount', 'Conta, senha, backup e sair']
+    ];
+    for (const [sel, tip] of fixedTips) {
+      const el = document.querySelector(sel);
+      if (el && !el.getAttribute('data-tooltip')) el.setAttribute('data-tooltip', tip);
+    }
+    document.querySelectorAll('button[title], [role="button"][title], .planItem[title], .syncDot[title]').forEach(el => {
+      const t = (el.getAttribute('title') || '').trim();
+      if (t && !el.getAttribute('data-tooltip')) {
+        el.setAttribute('data-tooltip', t);
+        el.removeAttribute('title'); // evita tooltip duplo lento do navegador
+      }
+    });
+  }
+
+  // Substitui o loading de texto simples do diagnóstico de erro pelo Skeleton Loader
+  const _origDiag = window.requestErrorDiagnosisFromAI;
+  if (typeof _origDiag === 'function') {
+    window.requestErrorDiagnosisFromAI = async function (opts) {
+      if (opts?.targetEl && typeof window.jcSkeletonHtml === 'function') {
+        opts.targetEl.innerHTML = `<div style="margin-top:8px">${window.jcSkeletonHtml(1)}</div>`;
+      }
+      return _origDiag(opts);
+    };
+  }
+
+  const _origViewR203 = onViewEnhanced;
+  onViewEnhanced = function (viewId) {
+    _origViewR203(viewId);
+    applyModernTooltips();
+  };
+  if (window.MissaoElite) {
+    window.MissaoElite.onViewEnhanced = onViewEnhanced;
+    window.MissaoElite.applyModernTooltips = applyModernTooltips;
+  }
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
       const activeId = document.querySelector('.view.active')?.id || 'today';
