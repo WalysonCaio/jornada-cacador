@@ -1307,6 +1307,449 @@
     openReportQuestionDialog,
   };
 
+
+  // =========================================================================
+  // r202: Diagnóstico de Erro ("Onde meu raciocínio quebrou?") + Lei Seca 1-3-7d
+  // =========================================================================
+  function getActiveStateRef() {
+    try { return typeof state !== 'undefined' ? state : window.state; } catch { return window.state; }
+  }
+
+  async function callAssistenteJSONOrText(promptText, modeLabel = 'explicacao') {
+    const session = typeof validSession === 'function' ? await validSession() : null;
+    if (!session || !session.access_token) {
+      throw new Error('Entre na sua conta para usar a IA neste recurso.');
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      throw new Error('Sem internet no momento. Verifique sua conexão.');
+    }
+    const st = getActiveStateRef() || {};
+    const camp = typeof activeCampaign === 'function' ? activeCampaign() : null;
+    const url = (typeof SUPABASE_URL !== 'undefined' ? SUPABASE_URL : 'https://jybislbbblyjsrcdegjt.supabase.co') + '/functions/v1/assistente-pmpe';
+    const headers = typeof authHeaders === 'function'
+      ? authHeaders(session.access_token)
+      : { 'Authorization': `Bearer ${session.access_token}`, 'Content-Type': 'application/json' };
+
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const tId = ctrl ? setTimeout(() => ctrl.abort(), 45000) : null;
+    try {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers,
+        signal: ctrl ? ctrl.signal : undefined,
+        body: JSON.stringify({
+          question: promptText,
+          context: '',
+          mode: modeLabel,
+          campaign_id: camp?.dbId || null,
+          campaign: camp?.name || 'Concurso',
+          document_titles: []
+        })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        const msg = typeof classifyAssistantErrorMessage === 'function'
+          ? classifyAssistantErrorMessage(null, resp.status, data)
+          : (data?.error || `Erro HTTP ${resp.status}`);
+        throw new Error(msg);
+      }
+      const raw = String(data?.answer || '').trim();
+      if (!raw) throw new Error('A IA retornou uma resposta vazia. Tente novamente.');
+      return { answer: raw, provider: data?.provider || 'ia' };
+    } finally {
+      if (tId) clearTimeout(tId);
+    }
+  }
+
+  window.requestErrorDiagnosisFromAI = async function ({
+    question,
+    options = [],
+    chosenIndex = null,
+    chosenText = '',
+    correctIndex = null,
+    correctText = '',
+    errorKey = '',
+    topic = '',
+    subject = '',
+    targetEl = null,
+    triggerBtn = null
+  }) {
+    const st = getActiveStateRef();
+    if (!st) return;
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.dataset.origText = triggerBtn.textContent;
+      triggerBtn.textContent = '⏳ Analisando seu raciocínio...';
+    }
+    if (targetEl) {
+      targetEl.innerHTML = '<div class="small muted" style="padding:8px 10px;border-radius:10px;background:rgba(14,34,56,.65);border:1px solid rgba(56,189,248,.25);margin-top:8px">🧠 Analisando exatamente onde seu raciocínio quebrou...</div>';
+    }
+
+    try {
+      const chosenLetter = Number.isInteger(chosenIndex) ? String.fromCharCode(65 + chosenIndex) : '';
+      const correctLetter = Number.isInteger(correctIndex) ? String.fromCharCode(65 + correctIndex) : '';
+      const chosenFull = chosenText || (Number.isInteger(chosenIndex) ? options[chosenIndex] : '') || 'Alternativa marcada pelo aluno';
+      const correctFull = correctText || (Number.isInteger(correctIndex) ? options[correctIndex] : '') || 'Gabarito oficial';
+      const optsBlock = Array.isArray(options) && options.length
+        ? options.map((o, idx) => `${String.fromCharCode(65 + idx)}) ${o}`).join('\n')
+        : '';
+
+      const prompt = [
+        `Você é um mentor especialista em concursos públicos.`,
+        `O aluno errou a seguinte questão${subject ? ` de ${subject}` : ''}${topic ? ` (${topic})` : ''}:`,
+        `ENUNCIADO: ${String(question || '').slice(0, 1400)}`,
+        optsBlock ? `ALTERNATIVAS:\n${optsBlock}` : '',
+        `RESPOSTA QUE O ALUNO MARCOU (ERRADA): ${chosenLetter ? chosenLetter + ') ' : ''}${chosenFull}`,
+        `GABARITO CORRETO: ${correctLetter ? correctLetter + ') ' : ''}${correctFull}`,
+        ``,
+        `Responda de forma direta e objetiva (máximo 5 linhas) usando exatamente estas 2 partes:`,
+        `1) Onde o raciocínio quebrou: explique em 1-2 frases qual pegadinha ou erro conceitual levou à alternativa marcada.`,
+        `2) Regra de ouro: 1 frase curta para nunca mais errar esse ponto.`
+      ].filter(Boolean).join('\n');
+
+      const res = await callAssistenteJSONOrText(prompt, 'explicacao');
+      const diagnosisText = res.answer;
+
+      // Salvar no Caderno de Erros (state.errors)
+      st.errors = st.errors || {};
+      let targetKey = errorKey && st.errors[errorKey] ? errorKey : '';
+      if (!targetKey && question && typeof findMatchingErrorKey === 'function') {
+        const fakeQ = { statement: question, subject, topic, options, correct_index: correctIndex };
+        const cand = findMatchingErrorKey(fakeQ, null);
+        if (st.errors[cand]) targetKey = cand;
+      }
+      if (targetKey && st.errors[targetKey]) {
+        st.errors[targetKey].aiDiagnosis = {
+          text: diagnosisText,
+          chosenText: chosenFull,
+          createdAt: new Date().toISOString(),
+          provider: res.provider
+        };
+      }
+
+      if (typeof save === 'function') save();
+      if (typeof renderErrorNotebook === 'function') renderErrorNotebook();
+      if (typeof cloudSession !== 'undefined' && cloudSession && navigator.onLine && typeof pushCloudState === 'function') {
+        pushCloudState().catch(() => {});
+      }
+
+      if (targetEl) {
+        targetEl.innerHTML = `<div style="margin-top:8px;padding:10px 12px;border-radius:10px;background:rgba(14,34,56,.82);border:1px solid rgba(56,189,248,.38);font-size:.86rem;line-height:1.5;color:#e2e8f0"><div style="font-weight:800;color:#7dd3fc;margin-bottom:4px">🧠 Onde seu raciocínio quebrou (salvo no Caderno de Erros):</div><div style="white-space:pre-line">${escHtml(diagnosisText)}</div></div>`;
+      }
+      if (typeof toast === 'function') toast('🧠 Diagnóstico salvo no seu Caderno de Erros!');
+    } catch (err) {
+      const msg = String(err?.message || 'Não foi possível analisar agora.');
+      if (targetEl) {
+        targetEl.innerHTML = `<div class="small" style="margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.35);color:#fca5a5">${escHtml(msg)}</div>`;
+      }
+      if (typeof toast === 'function') toast(msg);
+    } finally {
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+        triggerBtn.textContent = triggerBtn.dataset.origText || '🧠 Onde meu raciocínio quebrou? (IA)';
+      }
+    }
+  };
+
+  // =========================================================================
+  // MÓDULO B: Lei Seca Prática (Caso do Dia a Dia + Revisão 1d, 3d, 7d)
+  // =========================================================================
+  function getLeiSecaCards() {
+    const st = getActiveStateRef();
+    if (!st) return [];
+    if (!Array.isArray(st.leiSecaCards)) st.leiSecaCards = [];
+    const cid = st.activeCampaignId || 'pmpe';
+    return st.leiSecaCards.filter(c => !c.campaignId || c.campaignId === cid);
+  }
+
+  function leiSecaStepStatus(card, stepDays, key) {
+    if (card?.schedule?.[key]) return 'done';
+    const createdMs = Date.parse(card?.createdAt || 0);
+    if (!Number.isFinite(createdMs)) return 'future';
+    const dueMs = createdMs + stepDays * 86400000;
+    return Date.now() >= dueMs ? 'due' : 'future';
+  }
+
+  window.getDueLeiSecaReviews = function () {
+    const cards = getLeiSecaCards();
+    const out = [];
+    const steps = [
+      { key: 'd1', days: 1, label: '1 dia' },
+      { key: 'd3', days: 3, label: '3 dias' },
+      { key: 'd7', days: 7, label: '7 dias' }
+    ];
+    for (const card of cards) {
+      const createdMs = Date.parse(card?.createdAt || 0);
+      if (!Number.isFinite(createdMs)) continue;
+      for (const s of steps) {
+        if (!card?.schedule?.[s.key] && Date.now() >= createdMs + s.days * 86400000) {
+          out.push({ kind: 'leiseca', card, stepKey: s.key, d: s.days, stepLabel: s.label, key: `leiseca-${card.id}-${s.key}` });
+          break; // exibe o próximo marco vencido do card por vez
+        }
+      }
+    }
+    return out;
+  };
+
+  window.markLeiSecaCheckpoint = function (cardId, stepKey) {
+    const st = getActiveStateRef();
+    if (!st || !Array.isArray(st.leiSecaCards)) return;
+    const card = st.leiSecaCards.find(c => c.id === cardId);
+    if (!card) return;
+    card.schedule = card.schedule || { d1: false, d3: false, d7: false };
+    card.schedule[stepKey] = true;
+    card.lastReviewedAt = new Date().toISOString();
+    if (typeof save === 'function') save();
+    renderLeiSecaCardsList();
+    if (typeof renderReviews === 'function') renderReviews();
+    if (typeof renderNotifications === 'function') renderNotifications();
+    if (typeof cloudSession !== 'undefined' && cloudSession && navigator.onLine && typeof pushCloudState === 'function') {
+      pushCloudState().catch(() => {});
+    }
+    if (typeof toast === 'function') toast(`⚖️ Revisão de ${stepKey.replace('d', '')} dia(s) da Lei Seca registrada!`);
+  };
+
+  function parseLeiSecaAIResponse(raw, refText) {
+    const cleaned = String(raw || '').trim();
+    const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      try {
+        const parsed = JSON.parse(jsonMatch[0]);
+        if (parsed && (parsed.caso_pratico || parsed.pergunta)) {
+          return {
+            casoPratico: String(parsed.caso_pratico || '').trim(),
+            pegadinha: String(parsed.pegadinha || '').trim(),
+            pergunta: String(parsed.pergunta || '').trim(),
+            resposta: String(parsed.resposta || '').trim()
+          };
+        }
+      } catch {}
+    }
+    // Fallback por marcadores de texto
+    const extractSection = (labelRegex, nextRegex) => {
+      const m = cleaned.match(new RegExp(labelRegex + '\\s*[:\\-]?\\s*([\\s\\S]*?)(?=' + nextRegex + '|$)', 'i'));
+      return m ? m[1].trim() : '';
+    };
+    const casoPratico = extractSection('caso[_\\s]?pr[aá]tico', 'pegadinha|pergunta|resposta') || cleaned.slice(0, 420);
+    const pegadinha = extractSection('pegadinha(?:\\s+da\\s+banca)?', 'pergunta|resposta') || 'Confira prazos, exceções e palavras absolutas ("sempre", "nunca", "salvo").';
+    const pergunta = extractSection('pergunta(?:\\s+de\\s+revis[aã]o)?', 'resposta') || `Qual é a regra central de ${refText}?`;
+    const resposta = extractSection('resposta', '$') || cleaned.slice(0, 300);
+    return { casoPratico, pegadinha, pergunta, resposta };
+  }
+
+  function renderLeiSecaCardsList() {
+    const root = document.getElementById('leiSecaCardsList');
+    if (!root) return;
+    const cards = [...getLeiSecaCards()].sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
+    if (!cards.length) {
+      root.innerHTML = '<div class="empty">Nenhum artigo salvo ainda. Cole ou digite um artigo acima para gerar um caso prático do dia a dia e agendar revisões automáticas em 1, 3 e 7 dias.</div>';
+      return;
+    }
+    root.innerHTML = cards.map(c => {
+      const badges = [
+        { key: 'd1', days: 1, label: '1d' },
+        { key: 'd3', days: 3, label: '3d' },
+        { key: 'd7', days: 7, label: '7d' }
+      ].map(s => {
+        const stt = leiSecaStepStatus(c, s.days, s.key);
+        const bg = stt === 'done' ? 'rgba(16,185,129,.2)' : stt === 'due' ? 'rgba(245,158,11,.22)' : 'rgba(148,163,184,.14)';
+        const col = stt === 'done' ? '#6ee7b7' : stt === 'due' ? '#fcd34d' : '#94a3b8';
+        const icon = stt === 'done' ? '✓ ' : stt === 'due' ? '⏰ ' : '';
+        return `<span class="tag" style="background:${bg};color:${col};font-size:.72rem">${icon}${s.label}</span>`;
+      }).join('');
+
+      const nextDue = [{ key: 'd1', days: 1 }, { key: 'd3', days: 3 }, { key: 'd7', days: 7 }]
+        .find(s => !c?.schedule?.[s.key]);
+
+      return `<div class="notebookItem" style="display:grid;gap:8px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <div>
+            <b style="font-size:.98rem">${escHtml(c.ref)}</b>
+            <div class="small muted">${escHtml(c.subject || 'Legislação')} · criado em ${new Date(c.createdAt).toLocaleDateString('pt-BR')}</div>
+          </div>
+          <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">${badges}</div>
+        </div>
+        <div style="padding:8px 10px;border-radius:8px;background:rgba(14,34,56,.6);border:1px solid rgba(56,189,248,.22);font-size:.86rem;line-height:1.48">
+          <b style="color:#7dd3fc">💡 Caso do dia a dia:</b> ${escHtml(c.casoPratico)}
+        </div>
+        ${c.pegadinha ? `<div class="small" style="color:#fcd34d"><b>⚠️ Pegadinha de banca:</b> ${escHtml(c.pegadinha)}</div>` : ''}
+        <div style="padding:8px 10px;border-radius:8px;background:rgba(15,23,42,.55);border:1px dashed rgba(148,163,184,.3);font-size:.86rem">
+          <div><b>❓ Revisão ativa:</b> ${escHtml(c.pergunta)}</div>
+          <div class="leiSecaAns" hidden style="margin-top:6px;padding-top:6px;border-top:1px dashed rgba(148,163,184,.25);color:#6ee7b7"><b>✓ Resposta:</b> ${escHtml(c.resposta)}</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="ghost small" data-leiseca-toggle style="width:auto;padding:5px 10px">👁️ Ver resposta</button>
+          ${nextDue ? `<button type="button" class="action small" data-leiseca-check="${escHtml(c.id)}" data-leiseca-step="${nextDue.key}" style="width:auto;padding:5px 12px">✓ Marcar revisão ${nextDue.days}d</button>` : '<span class="tag" style="color:#6ee7b7">🏆 Ciclo 1-3-7d concluído</span>'}
+          <button type="button" class="ghost small" data-leiseca-del="${escHtml(c.id)}" style="width:auto;padding:5px 10px;color:#fca5a5">Excluir</button>
+        </div>
+      </div>`;
+    }).join('');
+
+    root.querySelectorAll('[data-leiseca-toggle]').forEach(btn => {
+      btn.onclick = () => {
+        const ans = btn.closest('.notebookItem')?.querySelector('.leiSecaAns');
+        if (!ans) return;
+        ans.hidden = !ans.hidden;
+        btn.textContent = ans.hidden ? '👁️ Ver resposta' : '🙈 Ocultar resposta';
+      };
+    });
+    root.querySelectorAll('[data-leiseca-check]').forEach(btn => {
+      btn.onclick = () => window.markLeiSecaCheckpoint(btn.dataset.leisecaCheck, btn.dataset.leisecaStep);
+    });
+    root.querySelectorAll('[data-leiseca-del]').forEach(btn => {
+      btn.onclick = () => {
+        const st = getActiveStateRef();
+        if (!st || !Array.isArray(st.leiSecaCards)) return;
+        st.leiSecaCards = st.leiSecaCards.filter(x => x.id !== btn.dataset.leisecaDel);
+        if (typeof save === 'function') save();
+        renderLeiSecaCardsList();
+        if (typeof renderReviews === 'function') renderReviews();
+        if (typeof cloudSession !== 'undefined' && cloudSession && navigator.onLine && typeof pushCloudState === 'function') {
+          pushCloudState().catch(() => {});
+        }
+        if (typeof toast === 'function') toast('Artigo removido da Lei Seca Prática.');
+      };
+    });
+  }
+
+  function activateStudyTabById(tabKey) {
+    const studyEl = document.getElementById('study');
+    if (!studyEl) return;
+    studyEl.querySelectorAll('.studyTab[data-study]').forEach(b => b.classList.toggle('active', b.dataset.study === tabKey));
+    studyEl.querySelectorAll('.studyPanel').forEach(p => p.classList.toggle('active', p.id === tabKey));
+  }
+
+  function initLeiSecaStudyPanel() {
+    const studyEl = document.getElementById('study');
+    const tabsBar = studyEl?.querySelector('.studyTabs');
+    if (!studyEl || !tabsBar) return;
+
+    if (!tabsBar.querySelector('[data-study="leiseca"]')) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'studyTab';
+      btn.dataset.study = 'leiseca';
+      btn.textContent = '⚖️ Lei Seca 1-3-7d';
+      tabsBar.appendChild(btn);
+      btn.addEventListener('click', () => {
+        activateStudyTabById('leiseca');
+        renderLeiSecaCardsList();
+      });
+    }
+
+    if (!document.getElementById('leiseca')) {
+      const panel = document.createElement('div');
+      panel.className = 'studyPanel';
+      panel.id = 'leiseca';
+      panel.innerHTML = `
+        <div class="card" style="margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <div>
+              <h3 style="margin:0">⚖️ Lei Seca Prática + Revisão 1-3-7 dias</h3>
+              <p class="small muted" style="margin:3px 0 0">A IA traduz o artigo em um caso real do dia a dia, aponta a pegadinha da banca e agenda perguntas em 1, 3 e 7 dias na Sala de Revisão.</p>
+            </div>
+          </div>
+          <div class="noteForm">
+            <input id="leiSecaRefInput" placeholder="Ex.: Art. 5º, XI da CF/88 ou Art. 15 do Estatuto do Desarmamento">
+            <input id="leiSecaSubjectInput" placeholder="Disciplina (ex.: Direito Constitucional, Legislação Extravagante)">
+            <textarea id="leiSecaTextInput" placeholder="Cole aqui o texto do artigo (opcional — se colar, a IA usa o texto exato da lei)..." style="min-height:80px"></textarea>
+            <button type="button" class="action" id="leiSecaGenerateBtn">⚡ Gerar Caso Prático + Agendar 1-3-7d (IA)</button>
+          </div>
+        </div>
+        <div id="leiSecaCardsList" class="list"></div>
+      `;
+      studyEl.appendChild(panel);
+
+      const genBtn = panel.querySelector('#leiSecaGenerateBtn');
+      genBtn.addEventListener('click', async () => {
+        const ref = panel.querySelector('#leiSecaRefInput').value.trim();
+        const subject = panel.querySelector('#leiSecaSubjectInput').value.trim() || 'Legislação / Lei Seca';
+        const articleText = panel.querySelector('#leiSecaTextInput').value.trim();
+        if (ref.length < 3 && articleText.length < 10) {
+          if (typeof toast === 'function') toast('Informe o artigo (ex.: Art. 5º, XI da CF) ou cole o texto da lei.');
+          return;
+        }
+        const labelRef = ref || articleText.slice(0, 55) + '...';
+        genBtn.disabled = true;
+        const origTxt = genBtn.textContent;
+        genBtn.textContent = '⏳ Criando caso prático e agendando 1-3-7d...';
+
+        try {
+          const prompt = [
+            `Você é um professor de Direito para concursos brasileiros.`,
+            `Artigo/Norma: ${labelRef} (${subject}).`,
+            articleText ? `Texto exato do artigo:\n${articleText.slice(0, 1800)}` : '',
+            ``,
+            `Crie um estudo ativo de Lei Seca respondendo SOMENTE em JSON válido com estas 4 chaves:`,
+            `{`,
+            `  "caso_pratico": "Um exemplo curto do dia a dia (2 a 4 linhas) mostrando como esse artigo funciona na prática.",`,
+            `  "pegadinha": "O que as bancas costumam trocar nesse artigo (1 frase).",`,
+            `  "pergunta": "Uma pergunta direta de revisão ativa para testar se o aluno lembrou a regra/exceção.",`,
+            `  "resposta": "A resposta objetiva e completa da pergunta."`,
+            `}`
+          ].filter(Boolean).join('\n');
+
+          const res = await callAssistenteJSONOrText(prompt, 'resumo');
+          const parsed = parseLeiSecaAIResponse(res.answer, labelRef);
+          const st = getActiveStateRef();
+          if (!st) return;
+          const cid = st.activeCampaignId || 'pmpe';
+          st.leiSecaCards = Array.isArray(st.leiSecaCards) ? st.leiSecaCards : [];
+          const newCard = {
+            id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `leiseca-${Date.now()}`,
+            campaignId: cid,
+            ref: labelRef,
+            subject,
+            articleText,
+            casoPratico: parsed.casoPratico,
+            pegadinha: parsed.pegadinha,
+            pergunta: parsed.pergunta,
+            resposta: parsed.resposta,
+            createdAt: new Date().toISOString(),
+            schedule: { d1: false, d3: false, d7: false }
+          };
+          st.leiSecaCards.push(newCard);
+
+          // Também adiciona nos Flashcards customizados do portal
+          st.customFlashcardsByCampaign = st.customFlashcardsByCampaign || {};
+          const arr = Array.isArray(st.customFlashcardsByCampaign[cid]) ? st.customFlashcardsByCampaign[cid] : [];
+          arr.push([subject, `${labelRef}: ${parsed.pergunta}`, `${parsed.resposta}\n\n💡 Caso prático: ${parsed.casoPratico}`]);
+          st.customFlashcardsByCampaign[cid] = arr;
+
+          if (typeof save === 'function') save();
+          panel.querySelector('#leiSecaRefInput').value = '';
+          panel.querySelector('#leiSecaTextInput').value = '';
+          renderLeiSecaCardsList();
+          if (typeof renderFlashcards === 'function') renderFlashcards();
+          if (typeof renderReviews === 'function') renderReviews();
+          if (typeof cloudSession !== 'undefined' && cloudSession && navigator.onLine && typeof pushCloudState === 'function') {
+            pushCloudState().catch(() => {});
+          }
+          if (typeof toast === 'function') toast('⚖️ Caso prático criado, salvo nos Flashcards e agendado para 1d, 3d e 7d!');
+        } catch (err) {
+          if (typeof toast === 'function') toast(String(err?.message || 'Erro ao gerar Lei Seca Prática.'));
+        } finally {
+          genBtn.disabled = false;
+          genBtn.textContent = origTxt;
+        }
+      });
+    }
+    renderLeiSecaCardsList();
+  }
+
+  // Conecta na renderização da view 'study'
+  const _origOnViewEnhanced = onViewEnhanced;
+  onViewEnhanced = function (viewId) {
+    _origOnViewEnhanced(viewId);
+    if (viewId === 'study') {
+      initLeiSecaStudyPanel();
+    }
+  };
+  if (window.MissaoElite) {
+    window.MissaoElite.onViewEnhanced = onViewEnhanced;
+    window.MissaoElite.initLeiSecaStudyPanel = initLeiSecaStudyPanel;
+  }
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
       const activeId = document.querySelector('.view.active')?.id || 'today';
