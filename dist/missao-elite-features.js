@@ -1815,3 +1815,513 @@
     setTimeout(() => onViewEnhanced(activeId), 40);
   }
 })();
+
+
+/* ==================== r205: UX, Micro-interações, Login Último Usado & Regra do Pico-Fim ==================== */
+(function initR205UXAndPeakEnd() {
+  if (window.__jcR205Loaded) return;
+  window.__jcR205Loaded = true;
+
+  // 1. Estilos r205 (Pulsar para confirmar, backdrop de modais, efeito elástico, badge Último usado, modal Pico-Fim)
+  const styleId = 'jc-r205-styles';
+  if (!document.getElementById(styleId)) {
+    const st = document.createElement('style');
+    st.id = styleId;
+    st.textContent = `
+      /* Etiqueta "Último usado" na tela de login */
+      .jc-fitts-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; position: relative; }
+      .jcLastUsedBadge {
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: rgba(89, 230, 255, 0.18);
+        color: #7eeeff;
+        border: 1px solid rgba(89, 230, 255, 0.42);
+      }
+
+      /* Pulsar para confirmar (sem atrasar resposta do clique) */
+      @keyframes jcPulseConfirm {
+        0%   { transform: scale(1); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.55); }
+        45%  { transform: scale(1.03); box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); }
+        100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+      }
+      .jc-pulse-confirm {
+        animation: jcPulseConfirm 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+
+      /* Efeito elástico suave em checkboxes e switches */
+      input[type="checkbox"], .switch, .toggle {
+        transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+      input[type="checkbox"]:active { transform: scale(0.88); }
+
+      /* Escurecer e desfocar o fundo em modais/diálogos para foco */
+      dialog::backdrop, .modalBackdrop, .jcPeakEndBackdrop {
+        background: rgba(4, 8, 18, 0.76) !important;
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+      }
+
+      /* Entrada em sequência discreta nos cards da aba ativa */
+      @keyframes jcCardRise {
+        from { opacity: 0; transform: translateY(8px); }
+        to   { opacity: 1; transform: translateY(0); }
+      }
+      .view.active .jc-stagger-in {
+        animation: jcCardRise 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+
+      /* Uso frequente: abas e menus principais abrem instantaneamente (< 40ms) */
+      .tabs .tab, #campaignBtn, #notificationBtn {
+        transition: color 0.04s linear, background-color 0.04s linear, border-color 0.04s linear !important;
+      }
+
+      /* Modal Pico-Fim (Conclusão de Simulado / Revisão) */
+      .jcPeakEndBackdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        animation: jcFadeInFast 0.18s ease-out;
+      }
+      @keyframes jcFadeInFast { from { opacity: 0; } to { opacity: 1; } }
+      .jcPeakEndCard {
+        width: min(460px, 100%);
+        background: linear-gradient(165deg, rgba(16, 26, 48, 0.98), rgba(9, 15, 30, 0.99));
+        border: 1px solid rgba(89, 230, 255, 0.32);
+        border-radius: 20px;
+        padding: 24px 22px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+        color: #eef5ff;
+        text-align: center;
+        animation: jcPeakPop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+      @keyframes jcPeakPop {
+        from { opacity: 0; transform: scale(0.92) translateY(12px); }
+        to   { opacity: 1; transform: scale(1) translateY(0); }
+      }
+      .jcPeakEndIcon {
+        width: 60px; height: 60px; margin: 0 auto 12px;
+        border-radius: 16px;
+        display: grid; place-items: center;
+        font-size: 1.8rem;
+        background: rgba(34, 197, 94, 0.14);
+        border: 1px solid rgba(34, 197, 94, 0.4);
+      }
+      .jcPeakEndStats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        margin: 16px 0 18px;
+      }
+      .jcPeakEndStat {
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 12px;
+        padding: 10px 6px;
+      }
+      .jcPeakEndStat strong { display: block; font-size: 1.2rem; color: #7eeeff; }
+      .jcPeakEndStat span { font-size: 0.74rem; color: #9fb2cc; }
+      .jcPeakEndActions { display: flex; flex-direction: column; gap: 8px; }
+      .jcPeakEndActions .action { min-height: 46px; width: 100%; }
+    `;
+    document.head.appendChild(st);
+  }
+
+  // 2. Login: etiqueta "Último usado"
+  const AUTH_METHOD_KEY = 'jc_last_auth_method';
+  function syncLastAuthBadge() {
+    let last = '';
+    try { last = localStorage.getItem(AUTH_METHOD_KEY) || ''; } catch (_) {}
+    const bEmail = document.getElementById('jcBadgeEmail');
+    const bGuest = document.getElementById('jcBadgeGuest');
+    if (bEmail) bEmail.hidden = last !== 'email';
+    if (bGuest) bGuest.hidden = last !== 'guest';
+  }
+  syncLastAuthBadge();
+
+  document.addEventListener('submit', (ev) => {
+    if (ev.target && ev.target.id === 'gateAuthForm') {
+      try { localStorage.setItem(AUTH_METHOD_KEY, 'email'); } catch (_) {}
+      syncLastAuthBadge();
+    }
+  }, true);
+
+  document.addEventListener('click', (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!btn) return;
+    if (btn.id === 'guestAccess') {
+      try { localStorage.setItem(AUTH_METHOD_KEY, 'guest'); } catch (_) {}
+      syncLastAuthBadge();
+    }
+    // 3. Pulsar para confirmar em botões de ação principais
+    if (btn.classList.contains('action') && !btn.disabled) {
+      btn.classList.remove('jc-pulse-confirm');
+      void btn.offsetWidth;
+      btn.classList.add('jc-pulse-confirm');
+    }
+  }, true);
+
+  // 4. Números rolando para KPIs numéricos
+  function animateValue(el, target, suffix) {
+    if (!el || el.dataset.jcAnimVal === String(target)) return;
+    el.dataset.jcAnimVal = String(target);
+    const start = 0;
+    const dur = 360;
+    const t0 = performance.now();
+    function step(now) {
+      const p = Math.min(1, (now - t0) / dur);
+      const eased = 1 - Math.pow(1 - p, 3);
+      const val = Math.round(start + (target - start) * eased);
+      el.textContent = val + (suffix || '');
+      if (p < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  function enhanceVisibleCards() {
+    const active = document.querySelector('.view.active');
+    if (!active) return;
+    const cards = active.querySelectorAll(':scope > .card, :scope > .grid > .card');
+    cards.forEach((c, idx) => {
+      if (idx < 8 && !c.classList.contains('jc-stagger-in')) {
+        c.style.animationDelay = `${idx * 28}ms`;
+        c.classList.add('jc-stagger-in');
+      }
+    });
+    active.querySelectorAll('[data-kpi-num]').forEach(el => {
+      const raw = Number(el.getAttribute('data-kpi-num'));
+      if (Number.isFinite(raw) && raw >= 0) animateValue(el, raw, el.getAttribute('data-kpi-suffix') || '');
+    });
+  }
+
+  // 5. Regra do Pico-Fim: tela de conclusão para sessões de estudo/revisão/simulado
+  window.jcShowPeakEndModal = function jcShowPeakEndModal(opts = {}) {
+    const prev = document.getElementById('jcPeakEndModal');
+    if (prev) prev.remove();
+
+    const title = opts.title || 'Bloco concluído!';
+    const subtitle = opts.subtitle || 'Você fechou mais uma etapa da sua jornada.';
+    const icon = opts.icon || '🏆';
+    const stat1 = opts.stat1 || { value: '100%', label: 'Concluído' };
+    const stat2 = opts.stat2 || { value: '+25 XP', label: 'Progresso' };
+    const stat3 = opts.stat3 || { value: 'Ativa', label: 'Ofensiva' };
+    const primaryLabel = opts.primaryLabel || 'Continuar jornada';
+    const secondaryLabel = opts.secondaryLabel || 'Fechar';
+
+    const wrap = document.createElement('div');
+    wrap.id = 'jcPeakEndModal';
+    wrap.className = 'jcPeakEndBackdrop';
+    wrap.innerHTML = `
+      <div class="jcPeakEndCard" role="dialog" aria-modal="true" aria-labelledby="jcPeakTitle">
+        <div class="jcPeakEndIcon">${icon}</div>
+        <h2 id="jcPeakTitle" style="margin:0 0 6px;font-size:1.35rem">${title}</h2>
+        <p class="muted" style="margin:0;font-size:0.92rem">${subtitle}</p>
+        <div class="jcPeakEndStats">
+          <div class="jcPeakEndStat"><strong>${stat1.value}</strong><span>${stat1.label}</span></div>
+          <div class="jcPeakEndStat"><strong>${stat2.value}</strong><span>${stat2.label}</span></div>
+          <div class="jcPeakEndStat"><strong>${stat3.value}</strong><span>${stat3.label}</span></div>
+        </div>
+        <div class="jcPeakEndActions">
+          <button type="button" class="action" id="jcPeakPrimaryBtn">${primaryLabel}</button>
+          <button type="button" class="ghost" id="jcPeakCloseBtn">${secondaryLabel}</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(wrap);
+
+    const close = () => wrap.remove();
+    wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
+    wrap.querySelector('#jcPeakCloseBtn').addEventListener('click', close);
+    wrap.querySelector('#jcPeakPrimaryBtn').addEventListener('click', () => {
+      close();
+      if (typeof opts.onPrimary === 'function') opts.onPrimary();
+    });
+  };
+
+  // Observa conclusão de revisões na aba Hoje (#reviewList) para disparar Pico-Fim quando zerar após responder
+  let hadReviewsBefore = false;
+  let peakEndShownThisSession = false;
+  const reviewObs = new MutationObserver(() => {
+    const rev = document.getElementById('reviewList');
+    if (!rev) return;
+    const cards = rev.querySelectorAll('.reviewItem, .questionCard, button[data-review-id]');
+    if (cards.length > 0) {
+      hadReviewsBefore = true;
+      peakEndShownThisSession = false;
+    } else if (hadReviewsBefore && !peakEndShownThisSession && /nenhuma revis[ãa]o|em dia|conclu[íi]d/i.test(rev.textContent || '')) {
+      peakEndShownThisSession = true;
+      hadReviewsBefore = false;
+      window.jcShowPeakEndModal({
+        icon: '🔥',
+        title: 'Revisões do dia em dia!',
+        subtitle: 'Você zerou a fila de revisões pendentes de hoje.',
+        stat1: { value: '0', label: 'Pendências' },
+        stat2: { value: '1-3-7d', label: 'Ciclo ativo' },
+        stat3: { value: 'Firme', label: 'Constância' },
+        primaryLabel: 'Ir para Questões',
+        onPrimary: () => {
+          const tab = document.querySelector('.tab[data-view="report"], .tab[data-tab="report"]');
+          if (tab) tab.click();
+        }
+      });
+    }
+  });
+  const revRoot = document.getElementById('reviewList');
+  if (revRoot) reviewObs.observe(revRoot, { childList: true, subtree: true });
+
+  const prevOnView = window.MissaoElite && window.MissaoElite.onViewEnhanced;
+  if (typeof prevOnView === 'function') {
+    window.MissaoElite.onViewEnhanced = function (viewId) {
+      prevOnView(viewId);
+      enhanceVisibleCards();
+    };
+  }
+  enhanceVisibleCards();
+})();
+
+
+/* ==================== r206: Velocidade de Clique (<40ms), KPIs Rolando, Pílula Mobile, Von Restorff & Pico-Fim Completo ==================== */
+(function initR206SpeedAndPolish() {
+  if (window.__jcR206Loaded) return;
+  window.__jcR206Loaded = true;
+
+  const styleId = 'jc-r206-styles';
+  if (!document.getElementById(styleId)) {
+    const st = document.createElement('style');
+    st.id = styleId;
+    st.textContent = `
+      /* 1. Velocidade de clique e zero atraso de toque no mobile */
+      button, a, [role="button"], .tab, .planItem, input, select, summary {
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button:active, [role="button"]:active, .tab:active {
+        transform: scale(0.97);
+        transition: transform 0.04s linear !important;
+      }
+
+      /* 2. Desfoque suave ao trocar estado de ícone */
+      @keyframes jcIconBlurSwap {
+        0%   { filter: blur(3px); opacity: 0.45; transform: scale(0.85); }
+        100% { filter: blur(0); opacity: 1; transform: scale(1); }
+      }
+      .jc-icon-blur-swap {
+        animation: jcIconBlurSwap 0.22s ease-out;
+      }
+
+      /* 3. Destaque Von Restorff na primeira missão pendente do dia */
+      .jc-von-restorff {
+        border-color: rgba(89, 230, 255, 0.48) !important;
+        box-shadow: 0 0 0 1px rgba(89, 230, 255, 0.18), 0 8px 24px rgba(14, 165, 233, 0.12);
+        position: relative;
+      }
+      .jc-von-restorff::after {
+        content: 'Prioridade';
+        position: absolute;
+        top: 8px;
+        right: 10px;
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: rgba(89, 230, 255, 0.16);
+        color: #7eeeff;
+        border: 1px solid rgba(89, 230, 255, 0.35);
+        pointer-events: none;
+      }
+
+      /* 4. Barra de navegação mobile estilo pílula flutuante que encolhe ao rolar */
+      @media (max-width: 768px) {
+        nav.tabs {
+          position: sticky;
+          top: 8px;
+          z-index: 60;
+          margin: 8px 10px 12px;
+          padding: 6px 8px;
+          border-radius: 999px;
+          background: rgba(11, 18, 34, 0.86);
+          border: 1px solid rgba(126, 238, 255, 0.18);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+          box-shadow: 0 10px 30px rgba(0, 0, 0, 0.38);
+          transition: padding 0.18s ease, transform 0.18s ease, background-color 0.18s ease;
+        }
+        nav.tabs.jc-tabs-compact {
+          padding: 4px 6px;
+          transform: scale(0.97);
+          background: rgba(11, 18, 34, 0.94);
+        }
+        nav.tabs .tab.active {
+          animation: jcIconBlurSwap 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  // 2. Barra mobile encolhe ao rolar para baixo e expande ao rolar para cima
+  let lastScrollY = window.scrollY || 0;
+  let scrollTicking = false;
+  window.addEventListener('scroll', () => {
+    if (scrollTicking) return;
+    scrollTicking = true;
+    requestAnimationFrame(() => {
+      const y = window.scrollY || 0;
+      const tabs = document.querySelector('nav.tabs');
+      if (tabs) {
+        if (y > 90 && y > lastScrollY + 4) {
+          tabs.classList.add('jc-tabs-compact');
+        } else if (y < lastScrollY - 4 || y <= 50) {
+          tabs.classList.remove('jc-tabs-compact');
+        }
+      }
+      lastScrollY = y;
+      scrollTicking = false;
+    });
+  }, { passive: true });
+
+  // 3. Números rolando nos KPIs reais (#xp, #streak, #accuracy, #learningXP, #streakCardCount)
+  const kpiIds = ['xp', 'streak', 'accuracy', 'learningXP', 'streakCardCount'];
+  const kpiAnimating = new Set();
+
+  function rollKpiElement(el) {
+    if (!el || kpiAnimating.has(el.id)) return;
+    const raw = (el.textContent || '').trim();
+    const m = raw.match(/^(-?\d+(?:[.,]\d+)?)(.*)$/);
+    if (!m) return;
+    const target = Number(m[1].replace(',', '.'));
+    const suffix = m[2] || '';
+    if (!Number.isFinite(target) || target <= 0) return;
+
+    const prev = Number(el.dataset.jcLastKpiVal || '0');
+    if (prev === target) return;
+    el.dataset.jcLastKpiVal = String(target);
+
+    const isFloat = m[1].includes('.') || m[1].includes(',');
+    const useComma = m[1].includes(',');
+    const dur = 320;
+    const t0 = performance.now();
+    kpiAnimating.add(el.id);
+
+    function step(now) {
+      const p = Math.min(1, (now - t0) / dur);
+      const eased = 1 - Math.pow(1 - p, 3);
+      const cur = prev + (target - prev) * eased;
+      const formatted = isFloat ? cur.toFixed(1) : String(Math.round(cur));
+      el.textContent = (useComma ? formatted.replace('.', ',') : formatted) + suffix;
+      if (p < 1) {
+        requestAnimationFrame(step);
+      } else {
+        el.textContent = raw;
+        kpiAnimating.delete(el.id);
+      }
+    }
+    requestAnimationFrame(step);
+  }
+
+  for (const id of kpiIds) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    rollKpiElement(el);
+    new MutationObserver(() => rollKpiElement(el)).observe(el, { childList: true, characterData: true, subtree: true });
+  }
+
+  // 4. Destaque Von Restorff na primeira missão pendente + Pico-Fim ao concluir 100% das missões de hoje
+  function decorateDailyPlanAndCheckPeakEnd() {
+    const plan = document.getElementById('dailyPlan');
+    if (plan) {
+      const items = plan.querySelectorAll('.planItem');
+      let marked = false;
+      items.forEach(item => {
+        item.classList.remove('jc-von-restorff');
+        const cb = item.querySelector('input[type="checkbox"]');
+        if (!marked && cb && !cb.checked) {
+          item.classList.add('jc-von-restorff');
+          marked = true;
+        }
+      });
+    }
+
+    const prog = document.getElementById('todayProgress');
+    if (prog && typeof window.jcShowPeakEndModal === 'function') {
+      const txt = (prog.textContent || '').trim();
+      const frac = txt.match(/^(\d+)\s*\/\s*(\d+)$/);
+      const isFull = txt === '100%' || (frac && Number(frac[2]) > 0 && Number(frac[1]) >= Number(frac[2]));
+      if (isFull) {
+        const dayKey = 'jc_peak_today_' + new Date().toISOString().slice(0, 10);
+        let already = false;
+        try { already = localStorage.getItem(dayKey) === '1'; } catch (_) {}
+        if (!already && document.querySelector('#dailyPlan input[type="checkbox"]:checked')) {
+          try { localStorage.setItem(dayKey, '1'); } catch (_) {}
+          window.jcShowPeakEndModal({
+            icon: '🎯',
+            title: 'Missões de hoje 100% concluídas!',
+            subtitle: 'Você bateu a meta diária do seu plano de estudos.',
+            stat1: { value: txt, label: 'Missões' },
+            stat2: { value: document.getElementById('streak')?.textContent || 'Ativa', label: 'Ofensiva' },
+            stat3: { value: document.getElementById('xp')?.textContent || '+XP', label: 'Experiência' },
+            primaryLabel: 'Treinar Questões agora',
+            onPrimary: () => {
+              const tab = document.querySelector('.tab[data-view="report"], .tab[data-tab="report"]');
+              if (tab) tab.click();
+            }
+          });
+        }
+      }
+    }
+  }
+
+  const dailyPlanEl = document.getElementById('dailyPlan');
+  if (dailyPlanEl) {
+    new MutationObserver(decorateDailyPlanAndCheckPeakEnd).observe(dailyPlanEl, { childList: true, subtree: true });
+    dailyPlanEl.addEventListener('change', (ev) => {
+      const cb = ev.target;
+      if (cb && cb.type === 'checkbox') {
+        const row = cb.closest('.planItem');
+        if (row) {
+          row.classList.remove('jc-icon-blur-swap');
+          void row.offsetWidth;
+          row.classList.add('jc-icon-blur-swap');
+        }
+        setTimeout(decorateDailyPlanAndCheckPeakEnd, 80);
+      }
+    });
+    decorateDailyPlanAndCheckPeakEnd();
+  }
+
+  // 5. Pico-Fim ao sair/concluir um bloco de Simulado ou Questões após responder pelo menos 1 questão
+  let sessionAnswered = 0;
+  document.addEventListener('click', (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!btn) return;
+    if (btn.closest('#questionOptions')) {
+      sessionAnswered++;
+    }
+    if (btn.id === 'confirmExitSimuladoBtn' && sessionAnswered > 0 && typeof window.jcShowPeakEndModal === 'function') {
+      const answeredCount = sessionAnswered;
+      sessionAnswered = 0;
+      setTimeout(() => {
+        window.jcShowPeakEndModal({
+          icon: '📝',
+          title: 'Bloco de questões concluído!',
+          subtitle: `Você respondeu ${answeredCount} ${answeredCount === 1 ? 'questão' : 'questões'} nesta sessão.`,
+          stat1: { value: String(answeredCount), label: 'Respondidas' },
+          stat2: { value: document.getElementById('accuracy')?.textContent || '—', label: 'Precisão' },
+          stat3: { value: document.getElementById('xp')?.textContent || '+XP', label: 'XP Total' },
+          primaryLabel: 'Ver Caderno de Erros',
+          onPrimary: () => {
+            const tab = document.querySelector('.tab[data-view="report"], .tab[data-tab="report"]');
+            if (tab) tab.click();
+          }
+        });
+      }, 120);
+    }
+  }, true);
+})();

@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#050914">
+  <meta name="robots" content="index, follow">
+  <link rel="preconnect" href="https://jybislbbblyjsrcdegjt.supabase.co" crossorigin>
+  <link rel="dns-prefetch" href="https://jybislbbblyjsrcdegjt.supabase.co">
   <meta name="description" content="Missões de estudo gamificadas para dominar diferentes editais de concursos.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1143,9 +1146,8 @@ body.lightAppTheme #study>.studyTabs,body.lightPaperMode #study>.studyTabs{backg
     </div>
     <div class="loginFormPane">
       <div class="loginBrand">
-        <div class="eyebrow">ACESSO AO SISTEMA</div>
-        <h1>Jornada do Caçador</h1>
-        <p class="muted">Entre na sua conta para sincronizar seu progresso no celular e no computador.</p>
+        <h2 class="loginTitle" style="margin:0 0 6px;font-size:clamp(1.45rem,2.4vw,1.9rem);line-height:1.15">Jornada do Caçador</h2>
+        <p class="muted" style="margin:0">Sincronize missões, simulados e revisões.</p>
       </div>
       <div class="loginMode"><button class="active" id="gateLoginMode" type="button">Entrar</button><button id="gateSignupMode" type="button">Criar conta</button></div>
       <form class="authForm" id="gateAuthForm" onsubmit="event.preventDefault()">
@@ -1153,11 +1155,11 @@ body.lightAppTheme #study>.studyTabs,body.lightPaperMode #study>.studyTabs{backg
         <label class="field">E-mail<input id="gateEmail" type="email" autocomplete="email" required placeholder="voce@email.com"></label>
         <label class="field">Senha<span class="passwordWrap"><input id="gatePassword" type="password" autocomplete="current-password" minlength="6" required placeholder="Mínimo de 6 caracteres"><button class="passwordToggle" type="button" data-password-toggle="gatePassword" aria-label="Mostrar senha" title="Mostrar senha">◉</button></span></label>
         <div class="authMessage" id="gateMessage"></div>
-        <button class="action" id="gateSubmit" type="submit">Entrar na jornada</button>
+        <button class="action jc-fitts-btn" id="gateSubmit" type="submit" style="min-height:48px;font-size:1rem"><span>Entrar na jornada</span><span class="jcLastUsedBadge" id="jcBadgeEmail" hidden>Último usado</span></button>
       </form>
       <div class="loginHelp"><button class="textButton" id="forgotPassword" type="button">Esqueci minha senha</button><span class="small muted">Progresso sincronizado</span></div>
       <div class="loginDivider">ou</div>
-      <button class="ghost" id="guestAccess" type="button" style="width:100%">Continuar sem conta</button>
+      <button class="ghost jc-fitts-btn" id="guestAccess" type="button" style="width:100%;min-height:46px"><span>Continuar sem conta</span><span class="jcLastUsedBadge" id="jcBadgeGuest" hidden>Último usado</span></button>
       <p class="small muted" style="text-align:center;margin-bottom:0">No modo visitante, os dados ficam somente neste aparelho.</p>
       <div class="loginLegalLinks" aria-label="Links legais e privacidade">
         <a href="privacidade.html" data-open-legal="privacidade">Política de Privacidade (LGPD)</a> ·

@@ -1,3 +1,4 @@
+// Provider correction 2026-12-11: text models, bounded fallback and complete JSON validation.
 // Jornada do Caçador — função autocontida para CLI e editor do painel.
 // Cópias para publicação: node scripts/build-supabase-dashboard.mjs
 
@@ -15,7 +16,7 @@ function corsHeaders(request: Request) {
 }
 // Static names are only the emergency fallback. The function asks Gemini which
 // generateContent models are actually enabled for this API key before each job.
-const GEMINI_MODEL_FALLBACKS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+const GEMINI_MODEL_FALLBACKS = ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.5-flash-lite"];
 const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
 const FALLBACK_STATUS = new Set([400, 404]);
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -36,8 +37,17 @@ function standardJsonSchema(value: any): any {
 }
 
 async function createGeminiInteraction(input: any[], schema: any, maxOutputTokens = 32768, timeoutMs = 115000, geminiKey = GEMINI_KEY) {
+  const budgetMs = Number.isFinite(timeoutMs) ? Math.max(0, timeoutMs) : 115000;
+  const deadline = Date.now() + budgetMs;
   let lastStatus = 0;
   let lastMessage = "O Gemini não concluiu a geração.";
+  let terminalKeyFailure = false;
+  const expired = () => {
+    if (Date.now() < deadline) return false;
+    lastStatus = 504;
+    lastMessage = `A análise excedeu o tempo seguro de ${Math.round(budgetMs / 1000)} segundos.`;
+    return true;
+  };
   const parts = input.map((part) => {
     if (part?.type === "text") return { text: String(part.text || "") };
     if (part?.type === "document" && part?.data) return { inline_data: { mime_type: part.mime_type || "application/pdf", data: part.data } };
@@ -45,72 +55,84 @@ async function createGeminiInteraction(input: any[], schema: any, maxOutputToken
     if (part?.text || part?.inline_data || part?.file_data) return part;
     return null;
   }).filter(Boolean);
-  const models = await availableGeminiModels(geminiKey);
-  for (const model of models.slice(0, 5)) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const baseBody = {
-        contents: [{ role: "user", parts }],
-        generationConfig: {
-          temperature: 0.15,
-          maxOutputTokens,
-          responseMimeType: "application/json",
-          ...(schema && Object.keys(schema).length ? { responseSchema: standardJsonSchema(schema) } : {}),
-        },
-      };
-      const bodies = schema && Object.keys(schema).length ? [baseBody, relaxedGenerationBody(baseBody, maxOutputTokens)] : [baseBody];
-      let shouldStopModels = false;
-      for (let attempt = 0; attempt < bodies.length; attempt++) {
+  const hasSchema = Boolean(schema && Object.keys(schema).length);
+  const baseBody = {
+    contents: [{ role: "user", parts }],
+    generationConfig: {
+      temperature: 0.15,
+      maxOutputTokens,
+      responseMimeType: "application/json",
+      thinkingConfig: { thinkingBudget: 0 },
+      ...(hasSchema ? { responseSchema: standardJsonSchema(schema) } : {}),
+    },
+  };
+  const bodies = [JSON.stringify(baseBody)];
+  if (hasSchema) bodies.push(JSON.stringify(relaxedGenerationBody(baseBody, maxOutputTokens)));
+  const models = expired() ? [] : await collectGeminiModelCandidates(geminiKey, deadline);
+  modelLoop: for (const model of models) {
+    if (expired()) break;
+    for (let attempt = 0; attempt < bodies.length; attempt++) {
+      if (expired()) break modelLoop;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), Math.max(1, deadline - Date.now()));
+      try {
+        // Every network call, including catalog discovery, shares one deadline.
+        if (expired()) break modelLoop;
         const result = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
           signal: controller.signal,
-          body: JSON.stringify(bodies[attempt]),
+          body: bodies[attempt],
         });
         const data = await result.json().catch(() => ({}));
+        if (expired()) break modelLoop;
         if (result.ok) {
           try {
-            return { data, parsed: parseGeminiJsonText(data), model };
+            const parsed = parseGeminiJsonText(data);
+            if (expired()) break modelLoop;
+            return { data, parsed, model };
           } catch (parseErr) {
             lastStatus = 502;
             lastMessage = String((parseErr as Error)?.message || parseErr);
             console.warn("Gemini generateContent invalid JSON", model, attempt + 1, lastMessage);
-            continue;
+            // Preserve the existing JSON-only fallback, at most once per model.
+            if (attempt === 0 && hasSchema) continue;
+            break;
           }
         }
         lastStatus = result.status;
-        lastMessage = data?.error?.message || data?.errors?.[0]?.message || `Gemini ${result.status}`;
+        lastMessage = String(data?.error?.message || data?.errors?.[0]?.message || `Gemini ${result.status}`);
         console.warn("Gemini generateContent", model, attempt + 1, result.status, lastMessage);
-        if (result.status === 400 && attempt === 0 && bodies.length > 1) continue;
-        // Modelo indisponível (400/404) ou sobrecarregado (503) usa a próxima
-        // opção imediatamente. Cota 429 é compartilhada e deve parar sem criar
-        // tentativas inúteis nem consumir o tempo máximo da Edge Function.
-        if (result.status === 429 || result.status === 503) {
-          await wait(1200);
-          break;
+        const keyFailure = result.status === 401 || result.status === 403 ||
+          (result.status === 400 && /(?:api.?key.*(?:not valid|invalid|expired)|API_KEY_(?:INVALID|EXPIRED|SERVICE_BLOCKED|HTTP_REFERRER_BLOCKED))/i.test(lastMessage + " " + JSON.stringify(data?.error?.details || [])));
+        if (keyFailure) {
+          terminalKeyFailure = true;
+          break modelLoop;
         }
-        if (!FALLBACK_STATUS.has(result.status)) {
-          shouldStopModels = true;
-        }
+        const schemaFailure = /(?:response[_ ]?(?:schema|mime[_ ]?type)|generation[_ ]?config[^\n]*(?:schema|mime)|schema[^\n]*(?:invalid|unsupported)|(?:invalid|unsupported)[^\n]*schema)/i.test(lastMessage);
+        if (result.status === 400 && attempt === 0 && hasSchema && schemaFailure) continue;
+        // Model availability, quota and server failures can differ by model.
+        if (result.status === 400 || result.status === 404 || result.status === 429 || result.status >= 500) break;
+        break modelLoop;
+      } catch (error) {
+        const isAbort = (error as Error)?.name === "AbortError";
+        lastMessage = String((error as Error)?.message || error);
+        lastStatus = isAbort ? 504 : 500;
+        console.warn("Gemini generateContent exception", model, lastMessage);
+        if (expired()) break modelLoop;
+        // A transport failure may affect one attempt; continue within the budget.
         break;
+      } finally {
+        clearTimeout(timer);
       }
-      if (shouldStopModels) break;
-    } catch (error) {
-      const isAbort = (error as Error)?.name === "AbortError";
-      lastMessage = isAbort ? `A análise excedeu o tempo seguro de ${Math.round(timeoutMs / 1000)} segundos.` : String((error as Error)?.message || error);
-      lastStatus = isAbort ? 504 : 500;
-      console.warn("Gemini generateContent exception", model, lastMessage);
-      if (isAbort) break;
-    } finally {
-      clearTimeout(timer);
     }
   }
+  expired();
   const error = new Error(lastMessage) as Error & { retryable?: boolean; providerStatus?: number; userMessage?: string };
-  error.retryable = RETRYABLE_STATUS.has(lastStatus) || FALLBACK_STATUS.has(lastStatus) || lastStatus === 0;
+  error.retryable = !terminalKeyFailure && (RETRYABLE_STATUS.has(lastStatus) || FALLBACK_STATUS.has(lastStatus) || lastStatus >= 500 || lastStatus === 0);
   error.providerStatus = lastStatus;
   error.userMessage = lastStatus === 429
-    ? "A cota gratuita do Gemini foi atingida. O PDF continua salvo e a tentativa não consumiu seu limite diário; tente após a renovação da cota ou habilite faturamento no Google AI Studio."
+    ? "Os modelos Gemini tentados recusaram a análise por limite de uso (429). O PDF continua salvo e a tentativa não consumiu seu limite diário; confira os limites da chave no Google AI Studio."
     : lastStatus === 503 || lastStatus === 504
       ? "O Gemini está sobrecarregado ou excedeu o tempo de análise. O PDF continua salvo e a tentativa não consumiu seu limite diário; tente novamente mais tarde."
       : `O Gemini recusou a análise${lastStatus ? ` (erro ${lastStatus})` : ""}: ${lastMessage}`;
@@ -118,28 +140,23 @@ async function createGeminiInteraction(input: any[], schema: any, maxOutputToken
 }
 
 function parseGeminiJsonText(data: any) {
-  const candidateParts = Array.isArray(data?.candidates?.[0]?.content?.parts)
-    ? data.candidates[0].content.parts.filter((part: any) => !part?.thought)
-    : [];
-  const raw = String((candidateParts.length ? candidateParts : data?.candidates?.[0]?.content?.parts || []).map((part: any) => part?.text || "").join("") ?? "").trim();
+  const candidate = data?.candidates?.[0];
+  const finishReason = String(candidate?.finishReason || "");
+  if (finishReason && finishReason !== "STOP") throw new Error("INCOMPLETE_GEMINI_RESPONSE");
+  if (data?.promptFeedback?.blockReason) throw new Error("BLOCKED_GEMINI_RESPONSE");
+  const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+  const raw = parts.filter((part: any) => !part?.thought)
+    .map((part: any) => typeof part?.text === "string" ? part.text : "").join("").trim();
   if (!raw) throw new Error("EMPTY_GEMINI_RESPONSE");
-  const unfenced = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
-  const normalizeParsed = (val: any) => {
-    if (Array.isArray(val)) return { summaries: val };
-    if (val && typeof val === "object" && !Array.isArray(val.summaries) && Array.isArray(val.resumos)) {
-      return { ...val, summaries: val.resumos };
-    }
-    return val;
-  };
-  try { return normalizeParsed(JSON.parse(unfenced)); } catch { /* tenta extrair ou reparar o objeto */ }
-  const start = unfenced.indexOf("{");
-  const end = unfenced.lastIndexOf("}");
-  if (start >= 0 && end > start) {
-    try { return normalizeParsed(JSON.parse(unfenced.slice(start, end + 1))); } catch { /* tenta reparar JSON truncado */ }
+  let parsed: any;
+  try { parsed = parseCompatibleProviderJson(raw); }
+  catch { throw new Error("INVALID_GEMINI_JSON"); }
+  if (Array.isArray(parsed)) return { summaries: parsed };
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed.summaries) && Array.isArray(parsed.resumos)) {
+    const { resumos, ...rest } = parsed;
+    return { ...rest, summaries: resumos };
   }
-  const repaired = repairTruncatedSummariesJson(unfenced);
-  if (repaired) return normalizeParsed(repaired);
-  throw new Error("INVALID_GEMINI_JSON");
+  return parsed;
 }
 
 function repairTruncatedSummariesJson(raw: string): any | null {
@@ -183,43 +200,91 @@ function relaxedGenerationBody(body: any, maxOutputTokens = 32768) {
   };
 }
 
-const discoveredModels = new Map<string, Promise<string[]>>();
-function normalizeModelName(value: unknown) { return String(value ?? "").replace(/^models\//, "").trim(); }
-async function availableGeminiModels(geminiKey = GEMINI_KEY) {
+type GeminiTextCatalogCacheEntry = { models: string[]; expiresAt: number };
+const geminiTextCatalogCache = new Map<string, GeminiTextCatalogCacheEntry>();
+const GEMINI_CATALOG_TIMEOUT_MS = 8000;
+const GEMINI_NON_TEXT_MODEL = /(image|embedding|imagen|veo|tts|audio|live|robotics|computer-use|gemma|learnlm|aqa)/i;
+const GEMINI_LEGACY_TEXT_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-flash-lite"]);
+function normalizeModelName(value: unknown) { return String(value ?? "").trim().replace(/^models\//i, ""); }
+function isGeminiTextModelName(name: string) {
+  return /^gemini-[a-z0-9][a-z0-9._-]*$/i.test(name) && !GEMINI_NON_TEXT_MODEL.test(name);
+}
+function compareGeminiTextModels(a: string, b: string) {
+  const rank = (name: string) => (/preview|experimental|(?:^|-)exp(?:-|$)/i.test(name) ? 10 : 0) +
+    (/flash-lite/i.test(name) ? 0 : /flash/i.test(name) ? 1 : /pro/i.test(name) ? 2 : 3);
+  return rank(a) - rank(b) || b.localeCompare(a, "en", { numeric: true });
+}
+async function collectGeminiModelCandidates(geminiKey: string, deadline: number): Promise<string[]> {
   if (!geminiKey) return [];
-  if (discoveredModels.has(geminiKey)) return discoveredModels.get(geminiKey)!;
-  const discovery = (async () => {
-    const configured = normalizeModelName(Deno.env.get("GEMINI_MODEL"));
+  const configured = normalizeModelName(Deno.env.get("GEMINI_MODEL"));
+  const validConfigured = configured && isGeminiTextModelName(configured) ? configured : "";
+  if (configured && !validConfigured) {
+    console.warn("Gemini GEMINI_MODEL override ignored: invalid or non-text model");
+  }
+  const cached = geminiTextCatalogCache.get(geminiKey);
+  let discovered: string[] = cached && cached.expiresAt > Date.now() ? [...cached.models] : [];
+  if (!cached || cached.expiresAt <= Date.now()) {
+    const discoveryDeadline = Math.min(deadline, Date.now() + GEMINI_CATALOG_TIMEOUT_MS);
+    let pageToken = "";
+    let complete = false;
+    const visitedPageTokens = new Set<string>();
     try {
-      const list = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000", { headers: { "x-goog-api-key": geminiKey } });
-      const data = await list.json().catch(() => ({}));
-      if (!list.ok) console.warn("Gemini models.list", list.status, data?.error?.message ?? "falha");
-      const blocked = /(embedding|imagen|veo|tts|audio|live|robotics|computer-use|gemma|learnlm|aqa)/i;
-      const enabled = Array.isArray(data?.models) ? data.models
-        .filter((item: any) => Array.isArray(item?.supportedGenerationMethods) && item.supportedGenerationMethods.includes("generateContent"))
-        .map((item: any) => normalizeModelName(item?.name))
-        .filter((name: string) => name && !blocked.test(name))
-        .sort((a: string, b: string) => {
-          const score = (name: string) => (name === "gemini-2.5-flash" ? 0 : name === "gemini-2.5-flash-lite" ? 1 : /flash(?!.*lite)/i.test(name) ? 2 : /flash-lite/i.test(name) ? 3 : /pro/i.test(name) ? 4 : 5) + (/preview|experimental|exp/i.test(name) ? 6 : 0);
-          return score(a) - score(b) || a.localeCompare(b);
-        }) : [];
-      const candidates = [
-        configured && (!enabled.length || enabled.includes(configured)) ? configured : "",
-        ...GEMINI_TEXT_FALLBACKS.filter((m) => !enabled.length || enabled.includes(m)),
-        ...enabled,
-        ...GEMINI_TEXT_FALLBACKS,
-      ].filter(Boolean);
-      const unique = [...new Set(candidates)].slice(0, 8);
-      console.log("Gemini model candidates", unique);
-      return unique;
+      do {
+        if (Date.now() >= discoveryDeadline) break;
+        const url = new URL("https://generativelanguage.googleapis.com/v1beta/models");
+        url.searchParams.set("pageSize", "1000");
+        if (pageToken) url.searchParams.set("pageToken", pageToken);
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), Math.max(1, discoveryDeadline - Date.now()));
+        try {
+          if (Date.now() >= discoveryDeadline) break;
+          const list = await fetch(url.toString(), { headers: { "x-goog-api-key": geminiKey }, signal: controller.signal });
+          const data = await list.json().catch(() => ({}));
+          if (!list.ok) {
+            console.warn("Gemini models.list", list.status, data?.error?.message ?? "falha");
+            break;
+          }
+          if (Array.isArray(data?.models)) {
+            discovered.push(...data.models
+              .filter((item: any) => Array.isArray(item?.supportedGenerationMethods) && item.supportedGenerationMethods.includes("generateContent"))
+              .map((item: any) => normalizeModelName(item?.name))
+              .filter(isGeminiTextModelName));
+          }
+          const nextPageToken = typeof data?.nextPageToken === "string" ? data.nextPageToken : "";
+          if (!nextPageToken) { complete = true; break; }
+          if (visitedPageTokens.has(nextPageToken)) break;
+          visitedPageTokens.add(nextPageToken);
+          pageToken = nextPageToken;
+        } finally {
+          clearTimeout(timer);
+        }
+      } while (pageToken);
+      discovered = [...new Set(discovered)].sort(compareGeminiTextModels);
+      if (complete) {
+        if (geminiTextCatalogCache.size >= 128) geminiTextCatalogCache.delete(geminiTextCatalogCache.keys().next().value!);
+        geminiTextCatalogCache.set(geminiKey, { models: [...discovered], expiresAt: Date.now() + 60000 });
+      }
     } catch (error) {
-      discoveredModels.delete(geminiKey);
       console.warn("Gemini model discovery failed", String((error as Error)?.message ?? error));
-      return [...new Set([configured, ...GEMINI_TEXT_FALLBACKS].filter(Boolean))];
     }
-  })();
-  discoveredModels.set(geminiKey, discovery);
-  return discovery;
+  }
+  // The catalog advertises methods, not guaranteed access or quota for this key.
+  // The 3.5 lite name is recommended by the recorded provider 404, not guaranteed.
+  const candidates = [...new Set([
+    validConfigured,
+    "gemini-3.5-flash-lite",
+    ...discovered.filter((name) => !GEMINI_LEGACY_TEXT_MODELS.has(name)),
+    ...GEMINI_TEXT_FALLBACKS.filter((name) => !GEMINI_LEGACY_TEXT_MODELS.has(name)),
+    ...discovered.filter((name) => GEMINI_LEGACY_TEXT_MODELS.has(name)),
+    ...GEMINI_TEXT_FALLBACKS.filter((name) => GEMINI_LEGACY_TEXT_MODELS.has(name)),
+  ].filter((name) => name && isGeminiTextModelName(name)))];
+  console.log("Gemini model candidates (catalog does not confirm access or quota)", candidates);
+  return candidates;
+}
+
+
+async function availableGeminiModels(geminiKey = GEMINI_KEY) {
+  return await collectGeminiModelCandidates(geminiKey, Date.now() + GEMINI_CATALOG_TIMEOUT_MS);
 }
 
 async function sha256(bytes: Uint8Array) {
@@ -668,6 +733,51 @@ function buildTextCoverage(chunks: TextChunk[], analyzed: boolean[], totalPages:
   };
 }
 
+// Compatible providers must return one complete package; never salvage truncated output.
+function parseCompatibleProviderJson(value: unknown) {
+  if (typeof value !== "string" || !value.trim()) throw new Error("INVALID_PROVIDER_JSON");
+  const raw = value.trim();
+  const fence = raw.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  try { return JSON.parse(fence ? fence[1] : raw); }
+  catch { throw new Error("INVALID_PROVIDER_JSON"); }
+}
+
+function assertChunkStudyPackage(parsed: unknown): any {
+  const fail = () => { throw new Error("INVALID_PROVIDER_SCHEMA"); };
+  const validate = (value: any, schema: any, required = false): void => {
+    const type = String(schema?.type || "").toLowerCase();
+    if (type === "object") {
+      if (!value || typeof value !== "object" || Array.isArray(value)) fail();
+      const properties = schema.properties || {};
+      const requiredKeys: string[] = schema.required || [];
+      if (Object.keys(value).some((key) => !Object.prototype.hasOwnProperty.call(properties, key))) fail();
+      for (const key of requiredKeys) if (!Object.prototype.hasOwnProperty.call(value, key)) fail();
+      for (const key of Object.keys(value)) validate(value[key], properties[key], requiredKeys.includes(key));
+    } else if (type === "array") {
+      if (!Array.isArray(value)) fail();
+      if (schema.minItems !== undefined && value.length < schema.minItems) fail();
+      if (schema.maxItems !== undefined && value.length > schema.maxItems) fail();
+      for (const item of value) validate(item, schema.items, true);
+    } else if (type === "string") {
+      if (typeof value !== "string" || (required && !value.trim())) fail();
+    } else if (type === "integer" || type === "number") {
+      if (typeof value !== "number" || !Number.isFinite(value) || (type === "integer" && !Number.isInteger(value))) fail();
+      if (schema.minimum !== undefined && value < schema.minimum) fail();
+      if (schema.maximum !== undefined && value > schema.maximum) fail();
+    } else if (type === "boolean") {
+      if (typeof value !== "boolean") fail();
+    } else fail();
+    if (Array.isArray(schema.enum) && !schema.enum.includes(value)) fail();
+  };
+  validate(parsed, CHUNK_SUMMARY_SCHEMA, true);
+  for (const summary of (parsed as any).summaries) {
+    for (const question of summary.questions) {
+      if (question.correct_index >= question.options.length) fail();
+    }
+  }
+  return parsed;
+}
+
 async function callOpenAiCompatibleProvider(
   provider: "deepseek" | "groq",
   prompt: string,
@@ -681,33 +791,53 @@ async function callOpenAiCompatibleProvider(
     return null;
   }
   const controller = new AbortController();
+  const deadline = Date.now() + 35000;
   const timer = setTimeout(() => controller.abort(), 35000);
+  const retryableJsonCodes = new Set(["INVALID_PROVIDER_JSON", "INVALID_PROVIDER_SCHEMA", "PROVIDER_RESPONSE_TRUNCATED"]);
   try {
-    const result = await fetch(config.url, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" },
-      signal: controller.signal,
-      body: JSON.stringify({
-        model: config.model,
-        messages: [
-          { role: "system", content: "Você é um professor especialista em concursos. Responda somente com um objeto JSON válido, sem markdown." },
-          { role: "user", content: prompt },
-        ],
-        temperature: 0.15,
-        max_tokens: 8192,
-        response_format: { type: "json_object" },
-      }),
-    });
-    const data = await result.json().catch(() => ({}));
-    if (!result.ok) {
-      attempts.push({ provider, model: config.model, status: result.status, message: String(data?.error?.message || `${provider} ${result.status}`).slice(0, 500) });
-      console.warn("AI provider fallback failed", provider, config.model, result.status, String(data?.error?.message || "").slice(0, 300));
-      return null;
+    for (let requestIndex = 0; requestIndex < (provider === "groq" ? 2 : 1); requestIndex++) {
+      if (controller.signal.aborted || Date.now() >= deadline) return null;
+      const retry = requestIndex > 0;
+      const system = retry
+        ? `Você é um professor especialista em concursos. Gere novamente uma resposta completa e mais concisa. Responda SOMENTE com um objeto JSON válido, sem markdown, comentários ou texto adicional. Siga exatamente o schema JSON abaixo, sem propriedades extras. Não omita campos obrigatórios; seus textos devem ser não vazios. Não invente conteúdo ausente: quando um campo obrigatório não se aplicar, escreva "Não se aplica.". Um trecho sem conteúdo didático deve retornar {"summaries":[]}. Nunca corte a resposta. Schema: ${JSON.stringify(standardJsonSchema(CHUNK_SUMMARY_SCHEMA))}`
+        : "Você é um professor especialista em concursos. Responda somente com um objeto JSON válido, sem markdown.";
+      const result = await fetch(config.url, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: config.model,
+          messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
+          temperature: 0.15,
+          max_tokens: 8192,
+          ...(!retry ? { response_format: { type: "json_object" } } : {}),
+        }),
+      });
+      const data = await result.json().catch(() => ({}));
+      if (controller.signal.aborted || Date.now() >= deadline) throw Object.assign(new Error("PROVIDER_TIMEOUT"), { name: "AbortError" });
+      if (!result.ok) {
+        const message = String(data?.error?.message || `${provider} ${result.status}`).slice(0, 500);
+        attempts.push({ provider, model: config.model, status: result.status, message });
+        console.warn("AI provider fallback failed", provider, config.model, result.status, message.slice(0, 300));
+        const jsonGenerationFailed = result.status === 400 && (data?.error?.code === "json_validate_failed" || /^Failed to generate JSON\b/i.test(message));
+        if (provider === "groq" && !retry && jsonGenerationFailed) continue;
+        return null;
+      }
+      try {
+        const choice = data?.choices?.[0];
+        if (choice?.finish_reason === "length") throw new Error("PROVIDER_RESPONSE_TRUNCATED");
+        if (["content_filter", "refusal"].includes(choice?.finish_reason) || choice?.message?.refusal) throw new Error("PROVIDER_RESPONSE_REFUSED");
+        const parsed = assertChunkStudyPackage(parseCompatibleProviderJson(choice?.message?.content));
+        console.log("AI provider fallback succeeded", provider, config.model);
+        return { parsed, provider, model: config.model };
+      } catch (error) {
+        const message = String((error as Error)?.message || "INVALID_PROVIDER_JSON");
+        attempts.push({ provider, model: config.model, status: 502, message: retryableJsonCodes.has(message) || message === "PROVIDER_RESPONSE_REFUSED" ? message : "INVALID_PROVIDER_JSON" });
+        if (provider === "groq" && !retry && retryableJsonCodes.has(message)) continue;
+        return null;
+      }
     }
-    const parsed = jsonFromModelText(data?.choices?.[0]?.message?.content);
-    if (!Array.isArray(parsed?.summaries)) throw new Error("EMPTY_PROVIDER_SUMMARIES");
-    console.log("AI provider fallback succeeded", provider, config.model);
-    return { parsed, provider, model: config.model };
+    return null;
   } catch (error) {
     const status = (error as Error)?.name === "AbortError" ? 504 : 500;
     attempts.push({ provider, model: config.model, status, message: String((error as Error)?.message || error).slice(0, 500) });
@@ -845,8 +975,8 @@ async function generateChunkWithFallback(chunk: TextChunk, totalChunks: number, 
   if (geminiKeys.length) {
     for (const candidateKey of geminiKeys) {
       try {
-        const result = await createGeminiInteraction([{ type: "text", text: prompt }], CHUNK_SUMMARY_SCHEMA, 24576, 34000, candidateKey);
-        if (!Array.isArray(result.parsed?.summaries)) throw new Error("EMPTY_GEMINI_SUMMARIES");
+        const result = await createGeminiInteraction([{ type: "text", text: prompt }], CHUNK_SUMMARY_SCHEMA, 24576, 55000, candidateKey);
+        assertChunkStudyPackage(result.parsed);
         return { ...result, provider: "gemini", attempts };
       } catch (error) {
         const status = Number((error as { providerStatus?: number })?.providerStatus || 500);

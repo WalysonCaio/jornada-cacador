@@ -1,4 +1,8 @@
 User-agent: *
 Allow: /
+Allow: /privacidade.html
+Allow: /termos.html
+Allow: /cookies.html
+Allow: /llms.txt
 
 Sitemap: https://jornada.wcaio.workers.dev/sitemap.xml
