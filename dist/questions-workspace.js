@@ -18,6 +18,17 @@
       }
       hashStr(JSON.stringify(item)??'null',st);
     };
+    if(Array.isArray(value)&&value.length>80){
+      let h=2166136261;
+      for(let i=0;i<value.length;i++){
+        const x=value[i];
+        const tag=x&&typeof x==='object'?(x.id||x.fingerprint||x._fp||x.title||''):String(x??'');
+        const sub=x&&typeof x==='object'?(x.subject||x.detected_subject||x.processing_status||''):'';
+        const s=`${tag}|${sub}|${x?.correct_index??''}`;
+        for(let j=0;j<s.length;j++){h=imul(h^s.charCodeAt(j),16777619);}
+      }
+      return `${value.length}:${h>>>0}`;
+    }
     if(unordered&&Array.isArray(value)){
       const itemHashes=value.map(item=>{const s={a:2166136261,b:5381,len:0};feed(item,s);return `${s.len}:${s.a>>>0}:${s.b>>>0}`;}).sort();
       const st={a:2166136261,b:5381,len:0};hashStr('[',st);for(let i=0;i<itemHashes.length;i++){if(i)hashStr(',',st);hashStr(itemHashes[i],st);}hashStr(']',st);

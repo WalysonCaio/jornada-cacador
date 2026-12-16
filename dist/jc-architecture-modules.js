@@ -4963,7 +4963,7 @@
     mountCaveiraFlashcardsHub();
     mountCaveiraSmartLawsHub();
     mountCaveiraQuestionBankEnhancements();
-    auditAndEnrichAllQuestionsPedagogy();
+    setTimeout(() => auditAndEnrichAllQuestionsPedagogy(), 250);
     loadLawsFromUserDatabase(false);
   }
 

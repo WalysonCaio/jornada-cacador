@@ -4561,7 +4561,7 @@ async function hydrateFromLocalDatabase(campaignId=state?.activeCampaignId){
       state.customCampaign={name:activeCampaign()?.name||state.customCampaign?.name||'',missions:normalizeAndOrderEditalMissions(cached.missions)};
       if(activeCampaign())activeCampaign().customCampaign=state.customCampaign;
     }
-    LEARNING_SUBJECTS=typeof computeValidLearningSubjects==='function'?computeValidLearningSubjects():(cached.learningSubjects||[]);
+    LEARNING_SUBJECTS=(Array.isArray(cached.learningSubjects)&&cached.learningSubjects.length)?cached.learningSubjects:(typeof computeValidLearningSubjects==='function'?computeValidLearningSubjects():[]);
     const sf=$('#summaryFilter'),cf=$('#cardFilter'),ns=$('#noteSubject');
     if(sf)sf.innerHTML='<option value="all">Todas as disciplinas</option>'+LEARNING_SUBJECTS.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
     if(cf)cf.innerHTML='<option value="all">Todos os assuntos</option>'+LEARNING_SUBJECTS.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');

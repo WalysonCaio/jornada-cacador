@@ -9575,9 +9575,32 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
 
   let _commSyncInFlight=null;
   function communityContentSignature(value){
-    const transient=new Set(['_fp','_fpSource','_answerStartedAt','_chosenAnswerIndex','_isCorrect','_userAnswered','_userChosenIndex','_userMarkedBlank','communitySourceSignature','communitySourceScopeKey']);
-    const stable=item=>Array.isArray(item)?item.map(stable):item&&typeof item==='object'?Object.fromEntries(Object.keys(item).filter(key=>!transient.has(key)).sort().map(key=>[key,stable(item[key])])):item;
-    return JSON.stringify(stable(value));
+    const imul=Math.imul;
+    let h1=2166136261,h2=5381,len=0;
+    const feedStr=s=>{for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=imul(h1^c,16777619);h2=imul(h2,33)^c;len++;}};
+    const feed=item=>{
+      if(item==null){feedStr('n');return;}
+      const t=typeof item;
+      if(t!=='object'){feedStr(String(item));return;}
+      if(Array.isArray(item)){
+        feedStr('['+item.length);
+        for(let i=0;i<item.length;i++){feed(item[i]);}
+        feedStr(']');
+        return;
+      }
+      feedStr('{');
+      const keys=Object.keys(item);
+      if(keys.length>1)keys.sort();
+      for(let i=0;i<keys.length;i++){
+        const k=keys[i];
+        if(k==='_fp'||k==='_fpSource'||k==='_answerStartedAt'||k==='_chosenAnswerIndex'||k==='_isCorrect'||k==='_userAnswered'||k==='_userChosenIndex'||k==='_userMarkedBlank'||k==='communitySourceSignature'||k==='communitySourceScopeKey')continue;
+        feedStr(k+':');
+        feed(item[k]);
+      }
+      feedStr('}');
+    };
+    feed(value);
+    return `${len}:${h1>>>0}:${h2>>>0}`;
   }
   function studyContentScopeKey(){
     const sessionOwner=cloudSession?.user?.id,owner=sessionOwner||state?._ownerUserId||'guest';
@@ -9745,7 +9768,9 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
       const existingCommunityQuestions=new Map((ALL_QUESTIONS||[]).map((item,index)=>[item.communityRecordId,index]).filter(([key])=>key));
       let refreshedContent=false;
 
+      let _crowIdx=0;
       for(const row of commSums){
+        if(++_crowIdx%40===0){await new Promise(r=>setTimeout(r,0));if(!current())return false;}
         const parentDoc=(cloudDocuments||[]).find(d=>String(d.id)===String(row.source_document_id))||commDocs.find(d=>String(d.id)===String(row.source_document_id))||null;
         const docType=String(parentDoc?.document_type||row.document_type||'material').toLowerCase();
         const isQuestionPackRow=Boolean(row.content?.is_question_pack||row.content_type==='question_pack'||['prova','simulado'].includes(docType));
@@ -10198,8 +10223,9 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
     w.document.close();
   }
 
+  let _lastRevPurgeAt=0;
   function enhanceReviewCenter(){
-    purgeHunterManualStudyArtifacts();
+    if(Date.now()-_lastRevPurgeAt>10000){_lastRevPurgeAt=Date.now();purgeHunterManualStudyArtifacts();}
     const reviewSection=q('#review');
     if(!reviewSection)return;
     let hub=q('#smartReviewHub');
@@ -13350,10 +13376,12 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
       });
     });
   }
-  ensureNativeQuestionBankLoaded();
-  LEARNING_SUBJECTS=typeof window.computeValidLearningSubjects==='function'?window.computeValidLearningSubjects():LEARNING_SUBJECTS;
-  if(typeof renderQuestionFilters==='function')renderQuestionFilters();
-  if(typeof renderLearning==='function')renderLearning();
+  setTimeout(()=>{
+    ensureNativeQuestionBankLoaded();
+    LEARNING_SUBJECTS=typeof window.computeValidLearningSubjects==='function'?window.computeValidLearningSubjects():LEARNING_SUBJECTS;
+    if(typeof renderQuestionFilters==='function')renderQuestionFilters();
+    if(typeof renderLearning==='function')renderLearning();
+  },120);
   initLegalAndAccessibilityEnhancements();
   setTimeout(()=>{
     syncCommunityLibraryForActivePortal();
@@ -17158,7 +17186,7 @@ body.lightAppTheme .hero .metric span,
 
   function launchSingleErrorRetryByKey(errKey) {
     if (!errKey || !state?.errors?.[errKey]) return toast('Registro de erro não encontrado.');
-    deduplicateAndSanitizeErrorNotebook();
+    setTimeout(deduplicateAndSanitizeErrorNotebook, 220);
     const err = state.errors[errKey];
     if (!err) return;
     if (err.campaignId && err.campaignId !== state.activeCampaignId) return toast('Este erro pertence a outro portal. Abra o portal correspondente para revisá-lo.');
