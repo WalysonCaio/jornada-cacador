@@ -2047,7 +2047,8 @@
   // Observa conclusão de revisões na aba Hoje (#reviewList) para disparar Pico-Fim quando zerar após responder
   let hadReviewsBefore = false;
   let peakEndShownThisSession = false;
-  const reviewObs = new MutationObserver(() => {
+  let _revObsRaf = 0;
+  const reviewObs = new MutationObserver(() => { if (_revObsRaf) return; _revObsRaf = requestAnimationFrame(() => { _revObsRaf = 0;
     const rev = document.getElementById('reviewList');
     if (!rev) return;
     const cards = rev.querySelectorAll('.reviewItem, .questionCard, button[data-review-id]');
@@ -2071,7 +2072,7 @@
         }
       });
     }
-  });
+  }); });
   const revRoot = document.getElementById('reviewList');
   if (revRoot) reviewObs.observe(revRoot, { childList: true, subtree: true });
 

@@ -9603,8 +9603,11 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
     else if(active==='study'&&typeof renderStudy==='function')renderStudy();
     else if(active==='learning'&&typeof renderLearning==='function')renderLearning();
   }
+  let _directSyncScope='', _directSyncAt=0;
   async function syncCommunityLibraryForActivePortal(force=false){
     const scopeKey=communityLibraryScopeKey();
+    if(!force && scopeKey && _directSyncScope===scopeKey && (Date.now()-_directSyncAt)<15000)return false;
+    if(scopeKey){_directSyncScope=scopeKey;_directSyncAt=Date.now();}
     if(!scopeKey)return false;
     const campaign=typeof activeCampaign==='function'?activeCampaign():null;
     if(_commSyncInFlight?.scopeKey===scopeKey&&!force)return _commSyncInFlight.promise;
@@ -12594,10 +12597,10 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
   }
 
   let studyDisciplineAlignmentCache=null;
-  function realignStudyDisciplinesWithLibrary(){
+  async function realignStudyDisciplinesWithLibrary(){
     const scopeKey=studyContentScopeKey();
     if(!scopeKey)return false;
-    const snapshot=()=>communityContentSignature([cloudDocuments||[],ALL_SUMMARIES||[],ALL_FLASHCARDS||[],ALL_QUESTIONS||[],LEARNING_SUBJECTS||[]]);
+    const snapshot=()=>`${(cloudDocuments||[]).length}|${(ALL_SUMMARIES||[]).length}|${(ALL_FLASHCARDS||[]).length}|${(ALL_QUESTIONS||[]).length}|${(LEARNING_SUBJECTS||[]).join(',')}`;
     const beforeSignature=snapshot();
     const previous=studyDisciplineAlignmentCache?.scopeKey===scopeKey?studyDisciplineAlignmentCache:null;
     if(previous?.signature===beforeSignature)return false;
@@ -12633,7 +12636,14 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
           if(!s.is_community&&stdDocTitle&&s.source!==stdDocTitle){s.source=stdDocTitle;changed=true}
         }
       }
-      for(const qItem of (ALL_QUESTIONS||[])){
+      const _qs=ALL_QUESTIONS||[];
+      for(let _qi=0;_qi<_qs.length;_qi++){
+        if(_qi>0 && _qi%250===0){
+          await new Promise(r=>setTimeout(r,0));
+          if(studyContentScopeKey()!==scopeKey)return false;
+        }
+        const qItem=_qs[_qi];
+        if(qItem.examQuestionId && qItem.subject && qItem.subject!=='Outros' && qItem.subject!=='Conteúdo Geral' && !window.isInvalidTrailSubject?.(qItem.subject,qItem.topic,'',null)) continue;
         const doc=questionDocuments.get(qItem)||null;
         const nextCat=resolveStrictQuestionDiscipline(qItem.statement,qItem.topic,qItem.subject||doc?.detected_subject||'',qItem.options);
         if(nextCat&&!window.isInvalidTrailSubject?.(nextCat,qItem.topic,'',doc)&&nextCat!==qItem.subject){qItem.subject=nextCat;changed=true}
@@ -17114,7 +17124,7 @@ body.lightAppTheme .hero .metric span,
       // Corrige disciplina a partir do enunciado real (ex.: Revolução Pernambucana 1817 salva como Direito Militar)
       const errStmtText = err.question || err.statement || '';
       let cleanSubj = err.subject || 'Outros';
-      if (errStmtText && typeof window.inferStrictQuestionSubjectDecision === 'function') {
+      if (errStmtText && (!err.subject || err.subject === 'Outros' || err.subject === 'Conteúdo Geral' || isInvalidTrailSubject(err.subject)) && typeof window.inferStrictQuestionSubjectDecision === 'function') {
         const inferred = window.inferStrictQuestionSubjectDecision(errStmtText, '', '', err.options || [], {});
         if (inferred?.subject && !isInvalidTrailSubject(inferred.subject) && inferred.confidence >= 0.7) {
           cleanSubj = inferred.subject;
