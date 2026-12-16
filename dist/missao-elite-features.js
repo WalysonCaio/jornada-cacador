@@ -2230,7 +2230,7 @@
     const el = document.getElementById(id);
     if (!el) continue;
     rollKpiElement(el);
-    new MutationObserver(() => rollKpiElement(el)).observe(el, { childList: true, characterData: true, subtree: true });
+    let kpiRaf = 0; new MutationObserver(() => { if (kpiRaf) return; kpiRaf = requestAnimationFrame(() => { kpiRaf = 0; rollKpiElement(el); }); }).observe(el, { childList: true, characterData: true, subtree: true });
   }
 
   // 4. Destaque Von Restorff na primeira missão pendente + Pico-Fim ao concluir 100% das missões de hoje
@@ -2280,7 +2280,7 @@
 
   const dailyPlanEl = document.getElementById('dailyPlan');
   if (dailyPlanEl) {
-    new MutationObserver(decorateDailyPlanAndCheckPeakEnd).observe(dailyPlanEl, { childList: true, subtree: true });
+    let planRaf = 0; new MutationObserver(() => { if (planRaf) return; planRaf = requestAnimationFrame(() => { planRaf = 0; decorateDailyPlanAndCheckPeakEnd(); }); }).observe(dailyPlanEl, { childList: true, subtree: true });
     dailyPlanEl.addEventListener('change', (ev) => {
       const cb = ev.target;
       if (cb && cb.type === 'checkbox') {

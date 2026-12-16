@@ -1596,8 +1596,8 @@
 
           // Inferência inteligente de disciplina pelo texto de amostra
           const inferredSubject = typeof canonicalSubjectName === "function"
-            ? canonicalSubjectName(inferDisciplineFromTopicsBlock(fullSampleText) || "Conteúdo Geral")
-            : "Conteúdo Geral";
+            ? canonicalSubjectName(inferDisciplineFromTopicsBlock(fullSampleText) || "Outros")
+            : "Outros";
 
           // Sugestão automática de título se o campo estiver vazio
           if (titleInput && !titleInput.value.trim()) {
@@ -1684,7 +1684,7 @@
       if (submitTextModalBtn) {
         submitTextModalBtn.onclick = async () => {
           const rawTitle = (textTitleInput?.value || "").trim();
-          const subj = (textSubjectSelect?.value || "Conteúdo Geral").trim();
+          const subj = (textSubjectSelect?.value || "Outros").trim();
           const bodyText = (textContentArea?.value || "").trim();
           const isShared = textShareToggle ? Boolean(textShareToggle.checked) : true;
 

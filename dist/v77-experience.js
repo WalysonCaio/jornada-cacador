@@ -2815,7 +2815,7 @@
       if(typeof ALL_SUMMARIES!=='undefined'&&Array.isArray(ALL_SUMMARIES)&&baseList.length){
         const existingIds=new Set(ALL_SUMMARIES.map(s=>String(s?.id||s?.title||'').toLowerCase()));
         for(const item of baseList){
-          const rawCat=item.category||item.subject||'Conteúdo Geral';
+          const rawCat=item.category||item.subject||'Outros';
           const normCat=canonicalSubjectName(rawCat);
           const catKey=subjectKey(normCat);
           // Study material must belong to the active edital; manuals are separate help.
@@ -2834,7 +2834,7 @@
       if(typeof ALL_FLASHCARDS!=='undefined'&&Array.isArray(window.ALL_FLASHCARDS)&&baseList.length){
         const existingFronts=new Set(ALL_FLASHCARDS.map(c=>String(Array.isArray(c)?c[1]:c?.front||'').toLowerCase()));
         for(const item of baseList){
-          const rawCat=item.category||item.subject||'Conteúdo Geral';
+          const rawCat=item.category||item.subject||'Outros';
           if(isPlatformManualStudyArtifact(item))continue;
           const subj=canonicalSubjectName(rawCat);
           if(allowedKeys.size&&!allowedKeys.has(subjectKey(subj)))continue;
@@ -3260,21 +3260,21 @@
     const cached=item&&typeof item==='object'?questionDisciplineCache.get(item):null;
     const qualitySignature=JSON.stringify([item?.needs_source,item?.structure_needs_review,item?.quality_status,item?.quality_reason,item?.text_integrity_review?.pending]);
     if(cached&&cached.st===st&&cached.tp===tp&&cached.associated===associated&&cached.command===command&&cached.qualitySignature===qualitySignature&&cached.declaredRaw===declaredRaw&&cached.source===source&&cached.review===Boolean(item?.classification_needs_review)&&cached.topicReview===Boolean(item?.topic_classification_needs_review)&&cached.reason===item?.classification_reason&&cached.reviewStatus===item?.review_status&&cached.category===item?.category&&cached.id===item?.id&&cached.options.length===options.length&&options.every((o,i)=>cached.options[i]===o))return cached.result;
-    const valid=s=>Boolean(s&&s!=='Conteúdo Geral'&&!isInvalidTrailSubject(s));
+    const valid=s=>Boolean(s&&s!=='Outros'&&!isInvalidTrailSubject(s));
     const declared=canonicalSubjectName(declaredRaw);
     let result;
     if((typeof isPlatformManualStudyArtifact==='function'&&isPlatformManualStudyArtifact(item))||/^manual-(?:01-ciclo-estudos|02-dominando-questoes|03-revisao-pos-edital|04-guia-passo-a-passo|ciclo|metodo)$/i.test(String(item?.id||''))||/manuais do ca[cç]ador/i.test(`${declaredRaw} ${item?.category||''}`)){
-      result={subject:'Conteúdo Geral',source:'manual_da_plataforma',confidence:0,needs_review:true,reason:'Manual de uso da plataforma; fora dos treinos por disciplina.'};
+      result={subject:'Outros',source:'manual_da_plataforma',confidence:0,needs_review:true,reason:'Manual de uso da plataforma; fora dos treinos por disciplina.'};
     }else if(item?.review_status==='source_not_matched'){
-      result={subject:valid(declared)?declared:'Conteúdo Geral',source:'verificacao_pdf',confidence:0,needs_review:true,reason:'A questão não foi localizada com segurança no PDF; confirme a fonte antes do treino.'};
+      result={subject:valid(declared)?declared:'Outros',source:'verificacao_pdf',confidence:0,needs_review:true,reason:'A questão não foi localizada com segurança no PDF; confirme a fonte antes do treino.'};
     }else{
       const evidence=typeof window.exclusiveQuestionSubjectEvidence==='function'?window.exclusiveQuestionSubjectEvidence(st,tp,options,associated,command):{subject:'',conflict:false};
       const inference=typeof window.inferStrictQuestionSubjectDecision==='function'
-        ?window.inferStrictQuestionSubjectDecision(st,tp,'Conteúdo Geral',options,{associated_text:associated,command})
-        :{subject:typeof window.inferStrictQuestionSubject==='function'?window.inferStrictQuestionSubject(st,tp,'Conteúdo Geral',options):canonicalSubjectName('Conteúdo Geral',`${tp} ${st}`),ambiguous:false,confidence:0.75};
+        ?window.inferStrictQuestionSubjectDecision(st,tp,'Outros',options,{associated_text:associated,command})
+        :{subject:typeof window.inferStrictQuestionSubject==='function'?window.inferStrictQuestionSubject(st,tp,'Outros',options):canonicalSubjectName('Outros',`${tp} ${st}`),ambiguous:false,confidence:0.75};
       const detected=inference.subject;
       const human=['manual','manual_revisado','humano','humana','revisado'].includes(source)&&valid(declared);
-      const subject=human?declared:valid(detected)?detected:(valid(declared)?declared:'Conteúdo Geral');
+      const subject=human?declared:valid(detected)?detected:(valid(declared)?declared:'Outros');
       const conflict=valid(declared)&&valid(detected)&&subjectKey(declared)!==subjectKey(detected);
       const ambiguous=inference.ambiguous===true,queued=item?.classification_needs_review===true||item?.topic_classification_needs_review===true;
       const blockingConflict=human?Boolean(evidence.subject&&subjectKey(evidence.subject)!==subjectKey(declared)):conflict;
@@ -3349,7 +3349,7 @@
     if(!t)return true;
     if(/^(?:direito constitucional geral|direito penal geral|direito processual penal|lingua portuguesa|raciocinio logico|geral|edital|regras do edital|quest[aã]o\s*\d+|item\s*\d+|simulado.*|corre[cç][aã]o de erro|ponto de aten[cç][aã]o|conte[uú]do.*)$/i.test(t)){
       const tSubj=canonicalSubjectName(t);
-      if(tSubj&&tSubj!=='Conteúdo Geral'&&topicKey(tSubj)!==topicKey(realSubj))return true;
+      if(tSubj&&tSubj!=='Outros'&&topicKey(tSubj)!==topicKey(realSubj))return true;
       if(/^(?:geral|edital|regras do edital|quest[aã]o\s*\d+|item\s*\d+|simulado.*)$/i.test(t))return true;
     }
     return false;
@@ -3500,7 +3500,7 @@
     if(!filterSubject||filterSubject==='all')return true;
     const q=canonicalSubjectName(questionSubject||'');
     const f=canonicalSubjectName(filterSubject||'');
-    if(!q||q==='Conteúdo Geral'||isInvalidTrailSubject(q))return false;
+    if(!q||q==='Outros'||isInvalidTrailSubject(q))return false;
     return subjectKey(q)===subjectKey(f);
   }
   window.strictSubjectMatch=strictSubjectMatch;
@@ -4754,7 +4754,7 @@
     const normalized=questions.filter(validQuestion).map(item=>({
       ...item,
       _fp:undefined,
-      subject:resolveStrictQuestionDiscipline(item.statement,item.topic,item.subject||subject||'Conteúdo Geral',item.options),
+      subject:resolveStrictQuestionDiscipline(item.statement,item.topic,item.subject||subject||'Outros',item.options),
       topic:String(item.topic||title||'Geral').trim(),
       board:String(item.board||sourceLabel).trim(),
       statement:String(item.statement).trim(),
@@ -4793,7 +4793,7 @@
         if(stored?.ok===false)throw new Error('Não foi possível confirmar o salvamento das questões na nuvem.');
         if(!['Banco Oficial Compartilhado','Banco Compartilhado'].includes(sourceLabel)){
           const sharedRows=toAdd.filter(qItem=>!qItem.answer_unknown&&!qItem.annulled&&!qItem.anulada&&hasRawKey(qItem)).map(qItem=>({
-            fingerprint:questionFingerprint(qItem),subject:canonicalSubjectName(qItem.subject||subject||'Conteúdo Geral'),topic:String(qItem.topic||title||'Geral').trim().slice(0,160),board:String(qItem.board||sourceLabel||'Banca não informada').trim().slice(0,80),difficulty:['facil','medio','dificil'].includes(qItem.difficulty)?qItem.difficulty:'medio',origin:['oficial','adaptada_do_pdf','autoral'].includes(qItem.origin)?qItem.origin:'adaptada_do_pdf',statement:String(qItem.statement).trim(),options:qItem.options,correct_index:Number(qItem.correct_index),explanation:(qItem.origin==='importada'&&!isUnreviewedAiAnswer(qItem)?'[Questão importada pelo usuário — fonte não verificada] ':'')+answerKeyExportExplanation(qItem),created_by:ownerId
+            fingerprint:questionFingerprint(qItem),subject:canonicalSubjectName(qItem.subject||subject||'Outros'),topic:String(qItem.topic||title||'Geral').trim().slice(0,160),board:String(qItem.board||sourceLabel||'Banca não informada').trim().slice(0,80),difficulty:['facil','medio','dificil'].includes(qItem.difficulty)?qItem.difficulty:'medio',origin:['oficial','adaptada_do_pdf','autoral'].includes(qItem.origin)?qItem.origin:'adaptada_do_pdf',statement:String(qItem.statement).trim(),options:qItem.options,correct_index:Number(qItem.correct_index),explanation:(qItem.origin==='importada'&&!isUnreviewedAiAnswer(qItem)?'[Questão importada pelo usuário — fonte não verificada] ':'')+answerKeyExportExplanation(qItem),created_by:ownerId
           }));
           if(sharedRows.length){
             await cloudFetch('shared_question_bank?on_conflict=fingerprint',{method:'POST',headers:{...ownerHeaders,Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(sharedRows.slice(0,200))});
@@ -5376,14 +5376,14 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
     const missions=typeof missionPool==='function'?missionPool():[];
     const bySubject={};
     for(const item of scores){
-      const name=canonicalSubjectName(item.subject||missions.find(m=>m.id===item.id)?.subject||'Conteúdo Geral', `${item.topic||''} ${item.name||''}`);
+      const name=canonicalSubjectName(item.subject||missions.find(m=>m.id===item.id)?.subject||'Outros', `${item.topic||''} ${item.name||''}`);
       if(isInvalidTrailSubject(name))continue;
       bySubject[name]??={total:0,correct:0,misses:0};
       bySubject[name].total+=Number(item.total||0);
       bySubject[name].correct+=Number(item.correct||0);
     }
     for(const [,err] of activeCampaignErrors()){
-      const name=canonicalSubjectName(err?.subject||'Conteúdo Geral', `${err?.topic||''} ${err?.question||''}`);
+      const name=canonicalSubjectName(err?.subject||'Outros', `${err?.topic||''} ${err?.question||''}`);
       if(isInvalidTrailSubject(name))continue;
       bySubject[name]??={total:0,correct:0,misses:0};
       bySubject[name].misses+=Number(err?.misses||1);
@@ -5528,7 +5528,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
     const root=q('#performanceChart');if(!root)return;
     const scores=(state?.scores||[]).filter(item=>!item.campaignId||item.campaignId===state.activeCampaignId),groups={};
     for(const item of scores){
-      const rawName=item.subject||missionPool().find(m=>m.id===item.id)?.subject||'Conteúdo geral';
+      const rawName=item.subject||missionPool().find(m=>m.id===item.id)?.subject||'Outros';
       const name=canonicalSubjectName(rawName, `${item.topic||''} ${item.name||''}`);
       if(isInvalidTrailSubject(name))continue;
       groups[name]??={total:0,correct:0,misses:0};
@@ -5816,20 +5816,20 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
       const fromTitle = typeof window.inferStrictQuestionSubject === 'function'
         ? window.inferStrictQuestionSubject(title, title, doc?.detected_subject || doc?.metadata?.primary_subject || '', [])
         : '';
-      if (fromTitle && fromTitle !== 'Conteúdo Geral' && !isInvalidTrailSubject(fromTitle)) {
+      if (fromTitle && fromTitle !== 'Outros' && !isInvalidTrailSubject(fromTitle)) {
         subj = fromTitle;
       } else if (docQuestions.length > 0) {
         const counts = {};
         for (const qItem of docQuestions) {
           const s = resolveStrictQuestionDiscipline(qItem);
-          if (s && s !== 'Conteúdo Geral') counts[s] = (counts[s] || 0) + 1;
+          if (s && s !== 'Outros') counts[s] = (counts[s] || 0) + 1;
         }
         const topSubj = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
         if (topSubj) subj = topSubj;
       }
       if (!subj) {
         const resDoc = typeof resolveDocumentDiscipline === 'function' ? resolveDocumentDiscipline(doc) : '';
-        subj = (resDoc && !isInvalidTrailSubject(resDoc) && resDoc !== 'Conteúdo Geral') ? resDoc : 'Simulados Gerais & Multidisciplinares';
+        subj = (resDoc && !isInvalidTrailSubject(resDoc) && resDoc !== 'Outros') ? resDoc : 'Simulados Gerais & Multidisciplinares';
       }
     }
 
@@ -6361,7 +6361,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
         toast('Nenhuma questão nova encontrada no catálogo compartilhado.');
         return;
       }
-      const added=await saveQuestionsToCampaign('Catálogo Compartilhado','Conteúdo Geral',combined,'Banco Compartilhado');
+      const added=await saveQuestionsToCampaign('Catálogo Compartilhado','Outros',combined,'Banco Compartilhado');
       if(statusEl)statusEl.textContent=`✓ Catálogo sincronizado: ${combined.length} questão(ões) disponíveis (${added} nova(s) adicionada(s) à campanha)!`;
       toast(added>0?`${added} questão(ões) sincronizada(s) para o seu banco!`:`Seu banco já contém todas as ${combined.length} questões do catálogo!`);
     }catch(error){
@@ -6880,7 +6880,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
   function extractStructuredExamQuestions(rawTextOrPages,opts={}){
     const repairText=typeof repairKnownExamTextArtifacts==='function'?repairKnownExamTextArtifacts:value=>String(value??'');
     const qualityOf=typeof getQuestionQualityDecision==='function'?getQuestionQualityDecision:()=>({needs_review:false});
-    const defaultSubject=opts.defaultSubject||'Conteúdo Geral';
+    const defaultSubject=opts.defaultSubject||'Outros';
     const defaultBoard=opts.defaultBoard||'Prova Oficial';
     const report={expected:0,extracted:0,annulled:0,skipped:0,missingKey:0,ambiguous:false,reason:'',percent:0,classificationReviewCount:0,sourceLocatedCount:0,unknownFormatCount:0,structureReviewCount:0};
     const finish=list=>{list=list.map(item=>{const cleaned=window.JCQuestionText?window.JCQuestionText.cleanQuestion(item):{...item,statement:repairText(item.statement),options:(item.options||[]).map(repairText)};window.applyQuestionBoardEvidence?.(cleaned);window.applyQuestionTopicEvidence?.(cleaned);return cleaned});report.classificationReviewCount=list.filter(item=>item.classification_needs_review===true).length;report.structureReviewCount=list.filter(item=>qualityOf(item).needs_review).length;report.sourceLocatedCount=list.filter(item=>Number.isInteger(item.question_number)&&Number.isInteger(item.source_page)).length;Object.defineProperty(list,'report',{value:report,enumerable:false});return list};
@@ -7094,12 +7094,12 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
           }
         }
         const declared=b.sectionSubject||'';
-        const input={...item,topic:'',subject:declared||'Conteúdo Geral'};
+        const input={...item,topic:'',subject:declared||'Outros'};
         const decision=typeof questionDisciplineDecision==='function'?questionDisciplineDecision(input):{subject:canonicalSubjectName(item.statement,declared||defaultSubject),needs_review:true,reason:'Classificador indisponível; confirme disciplina e assunto.'};
-        item.subject=decision.subject&&decision.subject!=='Conteúdo Geral'?decision.subject:canonicalSubjectName(declared||defaultSubject);
+        item.subject=decision.subject&&decision.subject!=='Outros'?decision.subject:canonicalSubjectName(declared||defaultSubject);
         item.topic=inferQuestionPedagogicalTopic(item.statement,item.subject);
         item.classification_declared_subject=declared||item.subject;
-        item.classification_needs_review=decision.needs_review||!decision.subject||decision.subject==='Conteúdo Geral';
+        item.classification_needs_review=decision.needs_review||!decision.subject||decision.subject==='Outros';
         item.classification_reason=decision.reason;item.classification_confidence=decision.confidence||0;
         item.subject_source=declared?'cabecalho_pdf':'heuristica';
         const quality=qualityOf(item);
@@ -7147,17 +7147,17 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
 
   async function handleParseAndSaveRawQuestions(){
     const rawText=q('#pasteQuestionRawText')?.value?.trim()||'';
-    const subject=q('#pasteQuestionSubject')?.value?.trim()||q('#questionSubject')?.value||'Conteúdo Geral';
+    const subject=q('#pasteQuestionSubject')?.value?.trim()||q('#questionSubject')?.value||'Outros';
     const board=q('#pasteQuestionBoard')?.value||'Instituto AOCP';
     if(rawText.length<15)return toast('Cole o texto da(s) questão(ões) ou carregue um arquivo JSON primeiro.');
 
     const btn=q('#parseAndSaveQuestionsBtn');
     if(btn){btn.disabled=true;btn.textContent='⏳ Estruturando questões e resoluções...'}
     try{
-      const localParsed=tryParseLocalQuestionText(rawText,subject==='all'?'Conteúdo Geral':subject,board);
+      const localParsed=tryParseLocalQuestionText(rawText,subject==='all'?'Outros':subject,board);
       const report=localParsed.report||{};
       if(localParsed.length){
-        const count=await saveQuestionsToCampaign(`Importação ${board}`,subject==='all'?'Conteúdo Geral':subject,localParsed,board);
+        const count=await saveQuestionsToCampaign(`Importação ${board}`,subject==='all'?'Outros':subject,localParsed,board);
         q('#pasteQuestionRawText').value='';
         switchExamHubTab('catalog');
         const left=(report.missingKey||0)+(report.skipped||0);
@@ -7168,9 +7168,9 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
         if(Array.isArray(report.cadernos)&&report.cadernos.length>=2&&typeof prompt==='function'){
           const chosenCad=prompt(`${report.reason}\n\nCadernos detectados: ${report.cadernos.join(', ')}.\nDigite qual caderno deseja importar agora:`,report.cadernos[0]);
           if(chosenCad&&chosenCad.trim()){
-            const retried=extractStructuredExamQuestions(rawText,{defaultSubject:subject==='all'?'Conteúdo Geral':subject,defaultBoard:board,preferredCaderno:chosenCad.trim()});
+            const retried=extractStructuredExamQuestions(rawText,{defaultSubject:subject==='all'?'Outros':subject,defaultBoard:board,preferredCaderno:chosenCad.trim()});
             if(retried.length){
-              const count=await saveQuestionsToCampaign(`Importação ${board} (${chosenCad.trim().toUpperCase()})`,subject==='all'?'Conteúdo Geral':subject,retried,board);
+              const count=await saveQuestionsToCampaign(`Importação ${board} (${chosenCad.trim().toUpperCase()})`,subject==='all'?'Outros':subject,retried,board);
               q('#pasteQuestionRawText').value='';
               switchExamHubTab('catalog');
               toast(`✓ ${count} questão(ões) do ${chosenCad.trim().toUpperCase()} importada(s) e salva(s) no banco!`);
@@ -7190,7 +7190,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
         body:JSON.stringify({
           action:'generate_structured_questions',
           submode:'parse_raw',
-          subject:subject==='all'?'Conteúdo Geral':subject,
+          subject:subject==='all'?'Outros':subject,
           board,
           raw_text:rawText,
           campaign_id:activeCampaign()?.dbId
@@ -7198,7 +7198,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
       });
       const data=await res.json().catch(()=>({}));
       if(!res.ok)throw new Error(data.error||'Não foi possível converter o texto em questões.');
-      const count=await saveQuestionsToCampaign(`Prova Importada · ${board}`,subject==='all'?'Conteúdo Geral':subject,(data.questions||[]).map(item=>({...item,origin:'adaptada_do_pdf'})),board);
+      const count=await saveQuestionsToCampaign(`Prova Importada · ${board}`,subject==='all'?'Outros':subject,(data.questions||[]).map(item=>({...item,origin:'adaptada_do_pdf'})),board);
       q('#pasteQuestionRawText').value='';
       switchExamHubTab('catalog');
       toast(`✓ ${count} questão(ões) estruturada(s) pela IA. Confira o gabarito no seu material antes de estudar: o texto colado não trazia um gabarito identificável.`);
@@ -7588,7 +7588,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
       else if(ok)totalCorrect++;
       else totalWrong++;
 
-      const subj=learningCategory(item.subject)||'Conteúdo geral';
+      const subj=learningCategory(item.subject)||'Outros';
       bySubject[subj]??={total:0,correct:0,wrong:0,blank:0};
       bySubject[subj].total++;
       if(isBlank)bySubject[subj].blank++;
@@ -7778,7 +7778,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
     const secId=typeof window.getSecondaryPortalForUnification==='function'?window.getSecondaryPortalForUnification()?.id:null;
     const rawScores=(state?.scores||[]).filter(s=>!s.campaignId||s.campaignId===state.activeCampaignId||(isUnified&&secId&&s.campaignId===secId));
     const scores=rawScores.filter(s=>{
-      const sName=s.subject||missions.find(m=>m.id===s.id)?.subject||'Conteúdo Geral';
+      const sName=s.subject||missions.find(m=>m.id===s.id)?.subject||'Outros';
       return subjAllowed(sName);
     });
     const tracked=(!isUnified||examScope==='all')?(state?.questionStatsByCampaign?.[state?.activeCampaignId]||{}):{};
@@ -7786,16 +7786,16 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
     const scoreCorrect=scores.reduce((n,s)=>n+Number(s.correct||0),0);
     const total=Math.max(scoreTotal,Number(tracked.total||0));
     const correct=Number(tracked.total||0)>scoreTotal?Number(tracked.correct||0):scoreCorrect;
-    const allErrors=activeCampaignErrors().filter(([,e])=>subjAllowed(e?.subject||'Conteúdo Geral'));
+    const allErrors=activeCampaignErrors().filter(([,e])=>subjAllowed(e?.subject||'Outros'));
     const bySubject={};
     for(const item of scores){
-      const name=canonicalSubjectName(item.subject||missions.find(m=>m.id===item.id)?.subject||'Conteúdo Geral');
+      const name=canonicalSubjectName(item.subject||missions.find(m=>m.id===item.id)?.subject||'Outros');
       bySubject[name]??={total:0,correct:0,misses:0,topics:[]};
       bySubject[name].total+=Number(item.total||0);
       bySubject[name].correct+=Number(item.correct||0);
     }
     for(const [errKey,err] of allErrors){
-      const name=canonicalSubjectName(err?.subject||'Conteúdo Geral');
+      const name=canonicalSubjectName(err?.subject||'Outros');
       bySubject[name]??={total:0,correct:0,misses:0,topics:[]};
       bySubject[name].misses+=Number(err?.misses||1);
       bySubject[name].topics.push({key:errKey,err});
@@ -9748,7 +9748,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
         const isQuestionPackRow=Boolean(row.content?.is_question_pack||row.content_type==='question_pack'||['prova','simulado'].includes(docType));
         const cat=typeof window.resolveDocumentDiscipline==='function'
           ?window.resolveDocumentDiscipline(parentDoc,row.content?.subject||'',`${row.content?.source||''} ${row.title||''}`)
-          :canonicalSubjectName(row.content?.subject||'Conteúdo geral',`${row.content?.source||''} ${row.title||''}`);
+          :canonicalSubjectName(row.content?.subject||'Outros',`${row.content?.source||''} ${row.title||''}`);
         const cleanTitle=sanitizePersonalWatermarks(row.title||'Assunto da Comunidade');
         if(typeof window.isInvalidTrailSubject==='function'&&window.isInvalidTrailSubject(cat,cleanTitle,row.content?.source||'',parentDoc))continue;
         const sumKey=`${topicKey(cat)}|${topicKey(cleanTitle)}`;
@@ -12663,6 +12663,14 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
     }
     return contentChanged;
   }
+  let _lastCommSyncScope='', _lastCommSyncAt=0;
+  async function syncCommunityLibraryThrottled(scopeKey){
+    const now=Date.now();
+    if(_lastCommSyncScope===scopeKey && (now-_lastCommSyncAt)<15000)return false;
+    _lastCommSyncScope=scopeKey;
+    _lastCommSyncAt=now;
+    return await syncCommunityLibraryForActivePortal(false);
+  }
   const baseLoadCloudDocsForSync=typeof loadCloudDocuments==='function'?loadCloudDocuments:null;
   if(baseLoadCloudDocsForSync){
     loadCloudDocuments=async function(...args){
@@ -12671,9 +12679,9 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
       const current=()=>scopeKey&&studyContentScopeKey()===scopeKey&&loadCloudDocuments._contentSyncOperation===operation;
       const res=await baseLoadCloudDocsForSync.apply(this,args);
       if(!current())return false;
-      await syncCommunityLibraryForActivePortal(false);
+      await syncCommunityLibraryThrottled(scopeKey);
       if(!current())return false;
-      realignStudyDisciplinesWithLibrary();
+      setTimeout(()=>{if(current())realignStudyDisciplinesWithLibrary()},0);
       return res;
     };
   }
@@ -12685,9 +12693,9 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
       const current=()=>scopeKey&&studyContentScopeKey()===scopeKey&&loadGeneratedContent._contentSyncOperation===operation;
       const res=await baseLoadGenForComm.apply(this,args);
       if(!current())return false;
-      await syncCommunityLibraryForActivePortal(false);
+      await syncCommunityLibraryThrottled(scopeKey);
       if(!current())return false;
-      realignStudyDisciplinesWithLibrary();
+      setTimeout(()=>{if(current())realignStudyDisciplinesWithLibrary()},0);
       return res;
     };
   }
@@ -15444,7 +15452,7 @@ body.lightAppTheme .hero .metric span,
         const beforeExp=s?.explanation||'';
         const beforeMnem=s?.mnemonic||'';
         window.sanitizeSummaryObject(s);
-        if(s&&(isInvalidTrailSubject(s.category)||s.category==='Conteúdo Geral')){
+        if(s&&(isInvalidTrailSubject(s.category)||s.category==='Outros')){
           const realCat=typeof window.inferStrictQuestionSubject==='function'?window.inferStrictQuestionSubject(`${s.explanation||''} ${(s.points||[]).join(' ')}`,s.title||'','',[]):'Direito Constitucional';
           if(realCat&&!isInvalidTrailSubject(realCat))s.category=realCat;
         }
@@ -15771,7 +15779,7 @@ body.lightAppTheme .hero .metric span,
     }
     if (typeof ensureNativePedagogicalCouplingLoaded === 'function') ensureNativePedagogicalCouplingLoaded();
     const cleanSubj = typeof canonicalSubjectName === 'function'
-      ? canonicalSubjectName(targetSubj || 'Conteúdo Geral', targetTopic || '') : (targetSubj || 'Conteúdo Geral');
+      ? canonicalSubjectName(targetSubj || 'Outros', targetTopic || '') : (targetSubj || 'Outros');
     const sKey = subjectKey(cleanSubj);
     const tKey = topicKey(targetTopic || '');
     const ignoredTokens = new Set(['topicos', 'essenciais', 'estudo', 'concurso', 'questoes', 'questao', 'sobre', 'geral']);
@@ -16029,7 +16037,7 @@ body.lightAppTheme .hero .metric span,
               campaign_id: campaignId,
               questions: batch.map((b, bi) => ({
                 index: bi,
-                subject: b.qItem.subject || doc?.detected_subject || 'Conteúdo Geral',
+                subject: b.qItem.subject || doc?.detected_subject || 'Outros',
                 topic: b.qItem.topic || '',
                 statement: b.qItem.statement,
                 options: b.qItem.options
@@ -17105,7 +17113,7 @@ body.lightAppTheme .hero .metric span,
       if (err.campaignId && err.campaignId !== state.activeCampaignId) continue;
       // Corrige disciplina a partir do enunciado real (ex.: Revolução Pernambucana 1817 salva como Direito Militar)
       const errStmtText = err.question || err.statement || '';
-      let cleanSubj = err.subject || 'Conteúdo Geral';
+      let cleanSubj = err.subject || 'Outros';
       if (errStmtText && typeof window.inferStrictQuestionSubjectDecision === 'function') {
         const inferred = window.inferStrictQuestionSubjectDecision(errStmtText, '', '', err.options || [], {});
         if (inferred?.subject && !isInvalidTrailSubject(inferred.subject) && inferred.confidence >= 0.7) {

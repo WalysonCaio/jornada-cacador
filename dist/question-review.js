@@ -100,7 +100,7 @@
       if(quality?.needs_review){q.needs_source=true;q.structure_needs_review=true;q.quality_status=quality.quality_status;q.quality_reason=quality.reason;q.classification_needs_review=true;q.classification_reason=quality.reason;report.structure_pending++;}
       if(!q.annulled&&!q.anulada&&(!keyValid(q)||q.key_source==='ia_sugerido'||q.answer_unknown)){q.answer_unknown=true;if(keyValid(q))q.suggested_correct_index=Number(q.correct_index);q.correct_index=-1;q.key_source=q.key_source==='ia_sugerido'?'ia_sugerido':'sem_gabarito';q.answer_key_validation='pendente';}
       if(/\b(figura|gr[áa]fico|tabela|charge|tirinha|imagem)\b/i.test(q.statement)&&!q.figure_data_url){q.source_visual_review_required=true;q.classification_needs_review=true;q.classification_reason='A questão depende de elemento visual: confira a página do PDF antes de liberar.';report.visual_pending++;}
-      if(q.classification_needs_review||q.topic_classification_needs_review||!q.subject||q.subject==='Conteúdo Geral')report.classification_pending++;
+      if(q.classification_needs_review||q.topic_classification_needs_review||!q.subject||(q.subject==='Outros'||q.subject==='Conteúdo Geral'))report.classification_pending++;
       const boardDecision=typeof w.questionBoardDecision==='function'?w.questionBoardDecision(q):null;
       if(q.board_needs_review||boardDecision?.needs_review){q.board_needs_review=true;q.board_statement=boardDecision?.explicit_board||q.board_statement||'';report.board_pending++;}
       if(q.text_integrity_review?.pending)report.text_integrity_pending++;
@@ -165,7 +165,7 @@
       const prepared=await w.JornadaPdfText.prepareDocumentText(doc,session,{forceFresh:true});if(!sameScope(s))return false;
       const pages=w._extractedPagesByDocId?.get(id),meta=w._extractedPdfMetaByDocId?.get(id)||{};
       record.emptyPages=meta.empty_pages||[];if(!prepared){freshCoverage(meta,pages,{},options);throw new Error('Não foi possível confirmar uma nova extração deste PDF. O conteúdo anterior foi preservado.');}
-      const qs=w.extractStructuredExamQuestions(pages,{defaultSubject:'Conteúdo Geral',defaultBoard:doc.metadata?.board||'Banca não informada',preferredCaderno:options.preferredCaderno||'',allowWithoutKey:true});
+      const qs=w.extractStructuredExamQuestions(pages,{defaultSubject:'Outros',defaultBoard:doc.metadata?.board||'Banca não informada',preferredCaderno:options.preferredCaderno||'',allowWithoutKey:true});
       record.cadernos=qs.report?.cadernos||[];
       record.ambiguous=Boolean(qs.report?.ambiguous);
       const allowPartial=options.allowPartial!==false;

@@ -254,7 +254,7 @@
         [norm(d.name), ...d.aliases.map(norm)].includes(subjectAlias));
       const manual = (typeof window.isHunterManualArtifact === 'function' && window.isHunterManualArtifact(declaredSubject)) ||
         /\b(?:manuais|manual(?: oficial)?) do cacador\b/.test(sNorm);
-      const invalidSubject = !declaredSubject || !sNorm || manual || /^(?:geral|conteudo geral|conteudo|sem disciplina|nao classificado)$/.test(sNorm) ||
+      const invalidSubject = !declaredSubject || !sNorm || manual || /^(?:geral|conteudo geral|conteudo|outros?|sem disciplina|nao classificado)$/.test(sNorm) ||
         /^(?:\d+|questao\b|questoes\b|simulado\b|caderno\b)/.test(sNorm) ||
         (typeof window.isInvalidTrailSubject === 'function' && window.isInvalidTrailSubject(declaredSubject));
       if (!disc && !invalidSubject) {
@@ -263,7 +263,7 @@
         disc = {id: `disc_custom_${stableId(sNorm)}`, name: declaredSubject, topics: []};
       }
       if (!disc || manual) return {
-        subjectId: 'disc_nao_classificada', subjectName: 'Conteúdo Geral',
+        subjectId: 'disc_nao_classificada', subjectName: 'Outros',
         topicId: null, topicName: String(topicStr || '').trim() || 'Assunto não classificado',
         subtopics: [], needsReview: true, topicNeedsReview: true
       };

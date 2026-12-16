@@ -71,7 +71,7 @@
     const ids=new Set(selectedSources().map(doc=>doc.id)),subject=current().subject;
     return(ALL_QUESTIONS||[]).filter(item=>ids.has(item.documentId||item.sourceDocumentId||item.source_document_id)&&(subject==='all'||subjectKey(item.subject)===subjectKey(subject)));
   }
-  function sourceSubject(doc){const own=(ALL_SUMMARIES||[]).find(summary=>!window.isHunterManualArtifact?.(summary)&&summary.documentId===doc.id)?.category;return canonicalSubjectName(own||doc.detected_subject||doc.metadata?.primary_subject||'Conteúdo geral')}
+  function sourceSubject(doc){const own=(ALL_SUMMARIES||[]).find(summary=>!window.isHunterManualArtifact?.(summary)&&summary.documentId===doc.id)?.category;return canonicalSubjectName(own||doc.detected_subject||doc.metadata?.primary_subject||'Outros')}
   function subjectSources(){const data=current(),sources=readySources();return data.subject==='all'?sources:sources.filter(doc=>subjectKey(sourceSubject(doc))===subjectKey(data.subject))}
   function selectedSources(){const available=subjectSources(),chosen=new Set(current().sources);return available.filter(doc=>chosen.has(doc.id))}
   function ensureSelection(){const data=current(),available=subjectSources();data.sources=data.sources.filter(id=>available.some(doc=>doc.id===id)).slice(0,MAX_SOURCES);if(!data.sources.length&&available.length&&!data.manualEmpty)data.sources=available.slice(0,MAX_SOURCES).map(doc=>doc.id);persist()}

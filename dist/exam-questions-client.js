@@ -40,7 +40,7 @@
       examQuestionId: row.id,
       _fp: row.fingerprint || undefined,
       fingerprint: row.fingerprint || undefined,
-      subject: normalizeText(row.subject || 'Conteúdo Geral') || 'Conteúdo Geral',
+      subject: normalizeText(row.subject || 'Outros') || 'Outros',
       topic: normalizeText(row.topic || 'Geral') || 'Geral',
       board: normalizeText(row.board || 'Não informada') || 'Não informada',
       exam_year: row.exam_year ?? null,
@@ -98,27 +98,46 @@
       'status_validacao', 'resposta_ia', 'fundamento_ia', 'ia_confianca', 'ia_model'
     ].join(',');
 
-    const all = [];
-    const pageSize = 500;
-    const maxPages = 10;
-    for (let page = 0; page < maxPages; page++) {
-      const offset = page * pageSize;
+    const task = (async () => {
+      const all = [];
+      const pageSize = 1000;
       const filter = portalDbId
         ? `or=(campaign_id.eq.${encodeURIComponent(portalDbId)},share_with_community.eq.true)`
         : `user_id=eq.${encodeURIComponent(userId)}`;
-      const path = `exam_questions?superseded_at=is.null&${filter}&select=${encodeURIComponent(select)}&order=created_at.desc&limit=${pageSize}&offset=${offset}`;
-      const res = await fetchFn(path).catch(() => null);
-      if (!res || !res.ok) break;
-      const rows = await res.json().catch(() => null);
-      if (!Array.isArray(rows) || !rows.length) break;
-      for (const r of rows) {
-        const mapped = mapExamRowToQuestion(r, portalDbId);
-        if (mapped) all.push(mapped);
+      const fetchPage = async (page) => {
+        const offset = page * pageSize;
+        const path = `exam_questions?superseded_at=is.null&${filter}&select=${encodeURIComponent(select)}&order=created_at.desc&limit=${pageSize}&offset=${offset}`;
+        const res = await fetchFn(path).catch(() => null);
+        if (!res || !res.ok) return null;
+        const rows = await res.json().catch(() => null);
+        return Array.isArray(rows) ? rows : null;
+      };
+      const firstRows = await fetchPage(0);
+      if (Array.isArray(firstRows) && firstRows.length) {
+        for (const r of firstRows) {
+          const mapped = mapExamRowToQuestion(r, portalDbId);
+          if (mapped) all.push(mapped);
+        }
+        if (firstRows.length >= pageSize) {
+          const rest = await Promise.all([1, 2, 3, 4].map(fetchPage));
+          for (const rows of rest) {
+            if (!Array.isArray(rows) || !rows.length) continue;
+            for (const r of rows) {
+              const mapped = mapExamRowToQuestion(r, portalDbId);
+              if (mapped) all.push(mapped);
+            }
+          }
+        }
       }
-      if (rows.length < pageSize) break;
+      _examFetchCache.set(cacheKey, { at: Date.now(), rows: all });
+      return all;
+    })();
+    _examInFlight.set(cacheKey, task);
+    try {
+      return await task;
+    } finally {
+      if (_examInFlight.get(cacheKey) === task) _examInFlight.delete(cacheKey);
     }
-    _examFetchCache.set(cacheKey, { at: Date.now(), rows: all });
-    return all;
   }
 
   function questionKey(q) {
