@@ -1678,7 +1678,7 @@ function formatTopicStatusLabel(missionOrId){
   const st=getTopicMasteryStats(missionOrId);
   if(st.isMastered)return `🏆 Dominado (${st.accuracy}% em ${st.attempts}q) · 100 XP`;
   if(st.isStudied)return `📖 Estudado (falta validar 5+ questões c/ 70%+) · 40/100 XP`;
-  return "Disponível · 40 XP (estudo) + 60 XP (domínio)";
+  return "Disponível · 0 XP (estudo) · domínio por questões";
 }
 window.formatTopicStatusLabel=formatTopicStatusLabel;
 
@@ -1747,10 +1747,13 @@ window.historicalEarnedStreakDays=historicalEarnedStreakDays;
 window.verifiedLearningEventXp=verifiedLearningEventXp;
 
 function capHonestLearningXp(rawLearningXp,studiedCount,masteredCount,scoresCount,streakDays){
+  /* r225-verified-cap */
   const raw=hunterNonNegativeNumber(rawLearningXp);
-  const completedPhases=Object.values(state?.learning?.completed||{}).filter(Boolean).length;
-  const maxAllowed=(completedPhases*160)+(hunterNonNegativeNumber(studiedCount)*60)+(hunterNonNegativeNumber(masteredCount)*50)+(hunterNonNegativeNumber(scoresCount)*50)+(historicalEarnedStreakDays()*40)+600+verifiedLearningEventXp();
-  return Math.min(raw,maxAllowed);
+  const ledger=state?.learning?.xpLedger;
+  const hasLedger=ledger&&typeof ledger==='object'&&Object.keys(ledger).length>0;
+  if(!hasLedger)return raw; // Preserva XP de contas antigas sem ledger
+  const verified=verifiedLearningEventXp();
+  return Math.min(raw,verified);
 }
 window.capHonestLearningXp=capHonestLearningXp;
 
@@ -1766,7 +1769,7 @@ function xp(){
     }
   }
   // Tópico apenas Estudado (clique no mapa) = 40 XP; Tópico Dominado (estudado + >=5 questões com >=70%) = 100 XP (40 + 60)
-  const missionXp=(studiedCount*40)+(masteredCount*60);
+  const missionXp=0; // r225: XP apenas por eventos verificados (questões/domínio/chefes)
   const bossXp=validHunterBossCount()*300;
   const scoreXp=scores.reduce((n,s)=>n+(s.total>0?Math.floor((s.correct/s.total)*40):0),0);
   const learnXp=capHonestLearningXp(state?.learning?.xp||0,studiedCount,masteredCount,scores.filter(s=>s.total>0).length);
@@ -2375,9 +2378,9 @@ function refreshStreak(){
 }
 function streakWeekDays(){return Array.from({length:7},(_,i)=>{const key=dayKeyOffset(i-6);return{key,weekday:civilDayOfWeek(key),date:Number(key.slice(-2)),active:qualifiesStreakDay(key),today:i===6}})}
 function markStudyActivity(type='missão'){if(type==='missão'){const today=dayKeyOffset(0);state.activityDays=state.activityDays||{};const activities=new Set(state.activityDays[today]||[]);activities.add('missão');state.activityDays[today]=[...activities]}return refreshStreak()}
-function refreshProgressWithoutClosingMap(id){renderHero();renderStreak();renderDaily();renderWeeklyMission();renderReport();renderErrorNotebook();renderExtendedAchievements();renderNotifications();const checkbox=$$('[data-topic]').find(item=>item.dataset.topic===String(id)),status=checkbox?.closest('.topic')?.querySelector('.small.muted');if(status)status.textContent=checkbox.checked?formatTopicStatusLabel(id):'Disponível · 40 XP (estudo) + 60 XP (domínio)';applyMissionLocks()}
+function refreshProgressWithoutClosingMap(id){renderHero();renderStreak();renderDaily();renderWeeklyMission();renderReport();renderErrorNotebook();renderExtendedAchievements();renderNotifications();const checkbox=$$('[data-topic]').find(item=>item.dataset.topic===String(id)),status=checkbox?.closest('.topic')?.querySelector('.small.muted');if(status)status.textContent=checkbox.checked?formatTopicStatusLabel(id):'Disponível · 0 XP (estudo) · domínio por questões';applyMissionLocks()}
 function syncCampaignTopicStatus(missionId,statusStr){try{if(!cloudSession||!navigator.onLine)return;const m=missionPool().find(x=>x.id===missionId);if(m?.dbId){cloudFetch(`campaign_topics?id=eq.${encodeURIComponent(m.dbId)}`,{method:'PATCH',body:JSON.stringify({status:statusStr})}).then(r=>{if(!r.ok&&statusStr==='studied')return cloudFetch(`campaign_topics?id=eq.${encodeURIComponent(m.dbId)}`,{method:'PATCH',body:JSON.stringify({status:'mastered'})})}).catch(()=>undefined)}}catch{}}
-function complete(id,preserveMap=false){if(!state.done[id]){const now=new Date().toISOString(),qualifiedBefore=qualifiesStreakDay(localDayKey()),mObj=missionPool().find(x=>x.id===id),linkedIds=Array.isArray(mObj?.linkedMissionIds)&&mObj.linkedMissionIds.length?mObj.linkedMissionIds:[id];for(const lid of linkedIds)state.done[lid]=now;const todayKeyForStreak=localDayKey();state.streakDaysByHalfMission=state.streakDaysByHalfMission||{};state.streakDaysByHalfMission[todayKeyForStreak]=state.streakDaysByHalfMission[todayKeyForStreak]||now;if(id===state.daily||linkedIds.includes(state.daily)){const entry=(state.dailyHistory||[]).find(x=>x.id===state.currentDailyHistoryId);if(entry){entry.completedAt=now;entry.halfCompletedAt=entry.halfCompletedAt||now}}markStudyActivity('missão');const mStats=getTopicMasteryStats(mObj||id);const isMast=mStats.isMastered;const cloudStatus=isMast?'mastered':'studied';state.masteryBonusPaid=state.masteryBonusPaid||{};const totQ=mStats.attempts,accPct=totQ>=5?mStats.accuracy:null;const exactAccuracy=totQ>0?Number(mStats.correct)/totQ*100:0;const rawMasteryXp=accPct!==null?(exactAccuracy>=85?50:exactAccuracy>=70?30:0):0;const masteryXp=(rawMasteryXp>0&&!state.masteryBonusPaid[id])?rawMasteryXp:0;if(masteryXp>0){state.masteryBonusPaid[id]=true;state.learning=state.learning||{completed:{},xp:0};creditLearningXp(masteryXp,'dominio_topico',`topic-mastery:${state._ownerUserId||'guest'}:${activeCampaign()?.dbId||state.activeCampaignId}:${Number(state._resetEpoch||0)}:${id}`)}save();for(const lid of linkedIds)syncCampaignTopicStatus(lid,cloudStatus);if(mObj?.linkedSecondaryDbId&&cloudSession&&navigator.onLine){cloudFetch(`campaign_topics?id=eq.${encodeURIComponent(mObj.linkedSecondaryDbId)}`,{method:'PATCH',body:JSON.stringify({status:cloudStatus})}).catch(()=>undefined)}const dualMsg=linkedIds.length>1?` (avançou simultaneamente em ${mObj.originBadge})`:(mObj?.originBadge?` (${mObj.originBadge})`:'');const xpNote=isMast?`🏆 Tópico Dominado (+100 XP${masteryXp>0?` + ${masteryXp} XP Bônus`:""} · ${accPct}% em ${totQ}q)`:`📖 Tópico marcado como Estudado (+40 XP · resolva 5+ questões deste tópico com 70%+ para Dominar e liberar +60 XP)`;const peakDaily=id===state.daily||linkedIds.includes(state.daily);const peakXp=isMast?`+${100+(Number(masteryXp)||0)} XP`:'+40 XP';if(preserveMap)refreshProgressWithoutClosingMap(id);else render();jcShowMissionPeak({name:mObj?.name||'Missão',subject:mObj?.subject||'',xp:peakXp,streak:!qualifiedBefore&&qualifiesStreakDay(localDayKey()),daily:peakDaily,mastered:!!isMast});if(cloudSession&&navigator.onLine)pushCloudState()}}
+function complete(id,preserveMap=false){if(!state.done[id]){const now=new Date().toISOString(),qualifiedBefore=qualifiesStreakDay(localDayKey()),mObj=missionPool().find(x=>x.id===id),linkedIds=Array.isArray(mObj?.linkedMissionIds)&&mObj.linkedMissionIds.length?mObj.linkedMissionIds:[id];for(const lid of linkedIds)state.done[lid]=now;const todayKeyForStreak=localDayKey();state.streakDaysByHalfMission=state.streakDaysByHalfMission||{};state.streakDaysByHalfMission[todayKeyForStreak]=state.streakDaysByHalfMission[todayKeyForStreak]||now;if(id===state.daily||linkedIds.includes(state.daily)){const entry=(state.dailyHistory||[]).find(x=>x.id===state.currentDailyHistoryId);if(entry){entry.completedAt=now;entry.halfCompletedAt=entry.halfCompletedAt||now}}markStudyActivity('missão');const mStats=getTopicMasteryStats(mObj||id);const isMast=mStats.isMastered;const cloudStatus=isMast?'mastered':'studied';state.masteryBonusPaid=state.masteryBonusPaid||{};const totQ=mStats.attempts,accPct=totQ>=5?mStats.accuracy:null;const exactAccuracy=totQ>0?Number(mStats.correct)/totQ*100:0;const rawMasteryXp=accPct!==null?(exactAccuracy>=85?50:exactAccuracy>=70?30:0):0;const masteryXp=(rawMasteryXp>0&&!state.masteryBonusPaid[id])?rawMasteryXp:0;if(masteryXp>0){state.masteryBonusPaid[id]=true;state.learning=state.learning||{completed:{},xp:0};creditLearningXp(masteryXp,'dominio_topico',`topic-mastery:${state._ownerUserId||'guest'}:${activeCampaign()?.dbId||state.activeCampaignId}:${Number(state._resetEpoch||0)}:${id}`)}save();for(const lid of linkedIds)syncCampaignTopicStatus(lid,cloudStatus);if(mObj?.linkedSecondaryDbId&&cloudSession&&navigator.onLine){cloudFetch(`campaign_topics?id=eq.${encodeURIComponent(mObj.linkedSecondaryDbId)}`,{method:'PATCH',body:JSON.stringify({status:cloudStatus})}).catch(()=>undefined)}const dualMsg=linkedIds.length>1?` (avançou simultaneamente em ${mObj.originBadge})`:(mObj?.originBadge?` (${mObj.originBadge})`:'');const xpNote=isMast?`🏆 Tópico Dominado (${masteryXp>0?`+${masteryXp} XP verificado`:"Maestria já registrada"} · ${accPct}% em ${totQ}q)`:`📖 Tópico marcado como Estudado (0 XP · resolva 5+ questões com 70%+ para Dominar e ganhar XP verificado)`;const peakDaily=id===state.daily||linkedIds.includes(state.daily);const peakXp=isMast?`+${100+(Number(masteryXp)||0)} XP`:'+40 XP';if(preserveMap)refreshProgressWithoutClosingMap(id);else render();jcShowMissionPeak({name:mObj?.name||'Missão',subject:mObj?.subject||'',xp:peakXp,streak:!qualifiedBefore&&qualifiesStreakDay(localDayKey()),daily:peakDaily,mastered:!!isMast});if(cloudSession&&navigator.onLine)pushCloudState()}}
 function uncomplete(id,preserveMap=false){const mObj=missionPool().find(x=>x.id===id),linkedIds=Array.isArray(mObj?.linkedMissionIds)&&mObj.linkedMissionIds.length?mObj.linkedMissionIds:[id];for(const lid of linkedIds)delete state.done[lid];if(id===state.daily||linkedIds.includes(state.daily)){const entry=(state.dailyHistory||[]).find(x=>x.id===state.currentDailyHistoryId);if(entry)entry.completedAt=null}save();for(const lid of linkedIds)syncCampaignTopicStatus(lid,'pending');if(mObj?.linkedSecondaryDbId&&cloudSession&&navigator.onLine){cloudFetch(`campaign_topics?id=eq.${encodeURIComponent(mObj.linkedSecondaryDbId)}`,{method:'PATCH',body:JSON.stringify({status:'pending'})}).catch(()=>undefined)}if(preserveMap)refreshProgressWithoutClosingMap(id);else render();if(cloudSession&&navigator.onLine)pushCloudState()}
 const MOTIVATIONS=[
  {text:'Disciplina é cumprir a missão mesmo quando a motivação oscila.',source:'Mensagem original · disciplina'},
@@ -2420,10 +2423,10 @@ function openManualStudy(){const today=localDayKey();$('#manualStudyDate').value
 async function saveManualStudy(){const date=$('#manualStudyDate').value,minutes=Math.floor(Number($('#manualStudyMinutes').value)),note=$('#manualStudyNote').value.trim(),today=localDayKey();if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>today)return toast('Escolha uma data válida que não esteja no futuro');if(!Number.isFinite(minutes)||minutes<1||minutes>600)return toast('Informe um tempo entre 1 e 600 minutos');const entry={id:crypto.randomUUID(),date,minutes,note,createdAt:new Date().toISOString(),source:'manual'};state.manualStudyEntries.push(entry);state.studyByDay[date]=Number(state.studyByDay[date]||0)+minutes*60;refreshStreak();save();render();renderManualStudy();toast(qualifiesStreakDay(date)?`${minutes} minutos adicionados e ofensiva confirmada!`:`${minutes} minutos adicionados; falta concluir uma missão nesse dia.`);if(cloudSession&&navigator.onLine)await pushCloudState()}
 async function deleteManualStudy(id){const entry=state.manualStudyEntries.find(item=>item.id===id);if(!entry||!confirm(`Excluir o registro de ${entry.minutes} minutos do dia ${new Date(`${entry.date}T12:00:00`).toLocaleDateString('pt-BR')}?`))return;state.manualStudyEntries=state.manualStudyEntries.filter(item=>item.id!==id);state.studyByDay[entry.date]=Math.max(0,Number(state.studyByDay[entry.date]||0)-Number(entry.minutes||0)*60);if(!state.studyByDay[entry.date])delete state.studyByDay[entry.date];refreshStreak();save();render();renderManualStudy();toast('Registro de estudo externo excluído e ofensiva recalculada');if(cloudSession&&navigator.onLine)await pushCloudState()}
 function formatMissionTopicHtml(m){const raw=String(m?.name||'').trim();const badgeHtml=m?.originBadge?`<span class="tag unifiedTopicBadge ${m.originScope==='both'?'isBoth':m.originScope==='secondary'?'isSecondary':'isPrimary'}" style="margin-right:6px;font-size:.66rem;padding:2px 7px;vertical-align:middle">${m.originScope==='both'?'⚡ ':m.originScope==='secondary'?'🔥 ':'🎯 '}${esc(m.originBadge)}</span>`:'';const sep=raw.indexOf(' — ');if(sep>0){const left=raw.slice(0,sep).trim(),right=raw.slice(sep+3).trim(),nm=left.match(/^(\d+\.\s*)(.+)$/),numPrefix=nm?nm[1]:'',contentName=nm?nm[2]:left;return`<span class="eyebrow" style="display:block;font-size:0.68rem;color:#38bdf8;letter-spacing:0.04em;margin-bottom:2px">${badgeHtml}📂 Conteúdo: ${esc(contentName)}</span><b>${esc(numPrefix+right)}</b>`}return`${badgeHtml}<b>${esc(raw)}</b>`}
-function showCustomSubject(name,groups,scroll=false){const items=groups[name]||[];if(!items.length){selectedCustomSubject='';localStorage.removeItem(portalSelectionKey());$('#topicPanel').hidden=true;$('#bossCard').innerHTML='';return}selectedCustomSubject=name;localStorage.setItem(portalSelectionKey(),name);$('#topicPanel').hidden=false;$('#topicTitle').textContent=name;$('#topicList').innerHTML=items.map(m=>{const incHtml=typeof window.formatTopicIncidenceBadgeHtml==='function'?window.formatTopicIncidenceBadgeHtml(name,m.name):'';return `<label class="topic"><input type="checkbox" data-topic="${m.id}" ${state.done[m.id]?'checked':''}><span>${formatMissionTopicHtml(m)}<span class="small muted" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:3px"><span>${state.done[m.id]?formatTopicStatusLabel(m):'Disponível · 40 XP (estudo) + 60 XP (domínio)'}</span>${incHtml}</span></span></label>`;}).join('');$$('[data-topic]').forEach(c=>c.onchange=()=>c.checked?complete(c.dataset.topic,true):uncomplete(c.dataset.topic,true));renderCustomBossCard(name);if(scroll)$('#topicPanel').scrollIntoView({behavior:'smooth'})}
+function showCustomSubject(name,groups,scroll=false){const items=groups[name]||[];if(!items.length){selectedCustomSubject='';localStorage.removeItem(portalSelectionKey());$('#topicPanel').hidden=true;$('#bossCard').innerHTML='';return}selectedCustomSubject=name;localStorage.setItem(portalSelectionKey(),name);$('#topicPanel').hidden=false;$('#topicTitle').textContent=name;$('#topicList').innerHTML=items.map(m=>{const incHtml=typeof window.formatTopicIncidenceBadgeHtml==='function'?window.formatTopicIncidenceBadgeHtml(name,m.name):'';return `<label class="topic"><input type="checkbox" data-topic="${m.id}" ${state.done[m.id]?'checked':''}><span>${formatMissionTopicHtml(m)}<span class="small muted" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:3px"><span>${state.done[m.id]?formatTopicStatusLabel(m):'Disponível · 0 XP (estudo) · domínio por questões'}</span>${incHtml}</span></span></label>`;}).join('');$$('[data-topic]').forEach(c=>c.onchange=()=>c.checked?complete(c.dataset.topic,true):uncomplete(c.dataset.topic,true));renderCustomBossCard(name);if(scroll)$('#topicPanel').scrollIntoView({behavior:'smooth'})}
 function renderSubjects(){const root=$('#subjects'),campaign=activeCampaign();if(campaign?.template!=='pmpe'){const scopeFilter=state.unifiedSubjectFilter||'all';const allPool=orderedMissions();const filteredPool=isUnifiedPortalActive()&&scopeFilter!=='all'?allPool.filter(m=>scopeFilter==='both'?m.subjectScope==='both':scopeFilter==='primary'?(m.originScope==='primary'||m.subjectScope==='primary'):(m.originScope==='secondary'||m.subjectScope==='secondary')):allPool;const groups=filteredPool.reduce((out,m)=>{(out[m.subject]||=[]).push(m);return out},{});const uStats=isUnifiedPortalActive()?buildUnifiedMissionPool().stats:null;root.innerHTML=Object.entries(groups).map(([name,items])=>{const n=items.filter(m=>state.done[m.id]).length;const mastCnt=items.filter(m=>state.done[m.id]&&getTopicMasteryStats(m).isMastered).length;const hasBoth=items.some(m=>m.originScope==='both')||(items.some(m=>m.originScope==='primary')&&items.some(m=>m.originScope==='secondary'));const onlySec=items.every(m=>m.originScope==='secondary');const scopeBadge=uStats?(hasBoth?`<span class="tag" style="font-size:.66rem;background:rgba(16,185,129,.16);color:#6ee7b7;margin-bottom:4px;display:inline-block">⚡ Comum (${esc(uStats.pBadge)} + ${esc(uStats.sBadge)})</span>`:onlySec?`<span class="tag" style="font-size:.66rem;background:rgba(245,158,11,.16);color:#fcd34d;margin-bottom:4px;display:inline-block">🔥 Específica ${esc(uStats.sBadge)}</span>`:`<span class="tag" style="font-size:.66rem;background:rgba(56,189,248,.16);color:#7dd3fc;margin-bottom:4px;display:inline-block">🎯 Específica ${esc(uStats.pBadge)}</span>`):'';return `<article class="subjectCard"><button data-custom-subject="${esc(name)}">${scopeBadge}<h3>${esc(name)}</h3><strong>${n}/${items.length} estudados · 🏆 ${mastCnt} dominados</strong><div class="bar"><div class="fill" style="width:${items.length?n/items.length*100:0}%"></div></div></button></article>`}).join('')||'<div class="empty">Insira o edital para criar as disciplinas deste portal.</div>';root.querySelectorAll('[data-custom-subject]').forEach(b=>b.onclick=()=>showCustomSubject(b.dataset.customSubject,groups,true));const remembered=selectedCustomSubject||localStorage.getItem(portalSelectionKey());if(remembered&&groups[remembered])showCustomSubject(remembered,groups,false);else{$('#topicPanel').hidden=true;$('#topicTitle').textContent=campaign.name;$('#topicList').innerHTML='<div class="empty">Escolha uma disciplina acima.</div>';$('#bossCard').innerHTML=''}return}root.innerHTML=DATA.map((s,i)=>{const n=s.t.filter((_,j)=>state.done[`${i}-${j}`]).length;return `<article class="subjectCard"><button data-subject="${i}"><h3>${s.n}</h3><strong>${n}/${s.t.length}</strong><div class="bar"><div class="fill" style="width:${n/s.t.length*100}%;background:${s.c}"></div></div></button></article>`}).join('');root.querySelectorAll('[data-subject]').forEach(b=>b.onclick=()=>{selectedSubject=+b.dataset.subject;renderTopics();$('#topicPanel').scrollIntoView({behavior:'smooth'})});renderTopics()}
 function applyMissionLocks(){if(activeCampaign()?.template==='pmpe')return;$$('#topicPanel [data-topic]').forEach(input=>{const mission=missionPool().find(m=>m.id===input.dataset.topic),unlocked=mission&&isMissionUnlocked(mission);input.disabled=!unlocked&&!state.done[input.dataset.topic];const status=input.closest('.topic')?.querySelector('.small');if(status&&mission&&!state.done[mission.id])status.textContent=unlocked?`${mission.difficulty==='advanced'?'Avançada':mission.difficulty==='intermediate'?'Intermediária':'Fundamental'} · Disponível - 100 XP`:`Bloqueada · conclua ${mission.prerequisite||'a etapa anterior'}`;if(input.closest('.topic'))input.closest('.topic').style.opacity=unlocked||state.done[input.dataset.topic]?'1':'.58'})}
-function renderTopics(){const s=DATA[selectedSubject],done=s.t.filter((_,i)=>state.done[`${selectedSubject}-${i}`]).length;$('#topicTitle').textContent=s.n;$('#topicList').innerHTML=s.t.map((t,i)=>{const id=`${selectedSubject}-${i}`;return `<label class="topic"><input type="checkbox" data-topic="${id}" ${state.done[id]?'checked':''}><span><b>${esc(t)}</b><span class="small muted">${state.done[id]?formatTopicStatusLabel(id):'Disponível · 40 XP (estudo) + 60 XP (domínio)'}</span></span></label>`}).join('');$$('[data-topic]').forEach(c=>c.onchange=()=>{if(c.checked)complete(c.dataset.topic);else{delete state.done[c.dataset.topic];save();render()}});const bossGate=typeof window.disciplineReadyForBoss==='function'?window.disciplineReadyForBoss(s.n):null;const unlocked=bossGate?bossGate.ready:(done>=Math.ceil(s.t.length/2)),won=state.bosses?.[selectedSubject];const lockMsg=bossGate?`Chefe bloqueado: maestria ${bossGate.score}% em ${bossGate.attempts} questões (precisa ≥70% e pelo menos 10 questões).`:`Conclua pelo menos ${Math.ceil(s.t.length/2)} missões desta disciplina.`;$('#bossCard').innerHTML=`<div class="sectionHead"><h2>Chefe: ${s.n}</h2><strong>${won?'DERROTADO':unlocked?'LIBERADO':'BLOQUEADO'}</strong></div><p class="small muted">${won?'Você venceu o simulado desta disciplina.':unlocked?'Faça um simulado de 20 questões e alcance 70% para vencer.':lockMsg}</p>${unlocked&&!won?'<button class="action" id="bossFight">Iniciar batalha contra o chefe</button>':''}`;if($('#bossFight'))$('#bossFight').onclick=()=>fightBoss(selectedSubject)}
+function renderTopics(){const s=DATA[selectedSubject],done=s.t.filter((_,i)=>state.done[`${selectedSubject}-${i}`]).length;$('#topicTitle').textContent=s.n;$('#topicList').innerHTML=s.t.map((t,i)=>{const id=`${selectedSubject}-${i}`;return `<label class="topic"><input type="checkbox" data-topic="${id}" ${state.done[id]?'checked':''}><span><b>${esc(t)}</b><span class="small muted">${state.done[id]?formatTopicStatusLabel(id):'Disponível · 0 XP (estudo) · domínio por questões'}</span></span></label>`}).join('');$$('[data-topic]').forEach(c=>c.onchange=()=>{if(c.checked)complete(c.dataset.topic);else{delete state.done[c.dataset.topic];save();render()}});const bossGate=typeof window.disciplineReadyForBoss==='function'?window.disciplineReadyForBoss(s.n):null;const unlocked=bossGate?bossGate.ready:(done>=Math.ceil(s.t.length/2)),won=state.bosses?.[selectedSubject];const lockMsg=bossGate?`Chefe bloqueado: maestria ${bossGate.score}% em ${bossGate.attempts} questões (precisa ≥70% e pelo menos 10 questões).`:`Conclua pelo menos ${Math.ceil(s.t.length/2)} missões desta disciplina.`;$('#bossCard').innerHTML=`<div class="sectionHead"><h2>Chefe: ${s.n}</h2><strong>${won?'DERROTADO':unlocked?'LIBERADO':'BLOQUEADO'}</strong></div><p class="small muted">${won?'Você venceu o simulado desta disciplina.':unlocked?'Faça um simulado de 20 questões e alcance 70% para vencer.':lockMsg}</p>${unlocked&&!won?'<button class="action" id="bossFight">Iniciar batalha contra o chefe</button>':''}`;if($('#bossFight'))$('#bossFight').onclick=()=>fightBoss(selectedSubject)}
 function bossKey(subject){return`boss-${state.activeCampaignId}-${normalizeText(subject)}`}
 function startBossBattle(subject,legacyIndex=null){const pool=questionPool().filter(q=>learningCategory(q.subject)===subject);if(pool.length<5)return toast('São necessárias pelo menos 5 questões desta disciplina para liberar o Chefe.');activeQuestions={mode:'boss',subject,legacyIndex,questions:balancedQuestions(pool,Math.min(10,pool.length)).map(prepareQuestion),current:0,correct:0,answered:false};$('#questionDialogTitle').textContent=`Chefe: ${subject}`;$('#questionDialog').showModal();showQuestion()}
 function fightBoss(si){startBossBattle(DATA[si].n,si)}
@@ -4984,5 +4987,113 @@ setTimeout(()=>window.dismissAppBootSplash?.(),420);if(cloudSession&&!recovering
   }
 }
 </style>
+<style id="jc-r225-impeccable-a11y">
+/* r225: Corrige 23 botões .action com contraste baixo (2.2:1 -> >8:1) e textos < 11px */
+button.action,
+.action {
+  color: #041522 !important;
+  font-weight: 800 !important;
+}
+button.action:disabled,
+.action:disabled {
+  color: #072235 !important;
+}
+button#confirmPasswordAction {
+  background: #7f1d1d !important;
+  color: #fef2f2 !important;
+  border-color: #ef4444 !important;
+}
+button#openTextStudyModalBtn {
+  background: linear-gradient(90deg, #0369a1, #075985) !important;
+  color: #f8fafc !important;
+}
+.eyebrow,
+.brand .eyebrow,
+.qMetaPill,
+.cmdPill,
+.tafStatusPill {
+  font-size: max(0.6875rem, 11px) !important;
+}
+</style>
+<script id="jc-r225-library-prefs">
+/* r225: Preferências de visibilidade da biblioteca por usuário (padrão: nada oculto) */
+(function(){
+  function getLibPrefs(){
+    try {
+      if (typeof state !== 'undefined' && state) {
+        if (!state.libraryPrefs || typeof state.libraryPrefs !== 'object') {
+          state.libraryPrefs = { hideSummaries: false, hiddenDocIds: {} };
+        }
+        if (!state.libraryPrefs.hiddenDocIds || typeof state.libraryPrefs.hiddenDocIds !== 'object') {
+          state.libraryPrefs.hiddenDocIds = {};
+        }
+        return state.libraryPrefs;
+      }
+    } catch(_e){}
+    return { hideSummaries: false, hiddenDocIds: {} };
+  }
+  window.jcGetLibraryPrefs = getLibPrefs;
+
+  function applyLibPrefsToDom(){
+    const prefs = getLibPrefs();
+    // Oculta aba/lista de resumos somente se o usuário marcar
+    document.querySelectorAll('.summaryCard').forEach(el => {
+      el.style.display = prefs.hideSummaries ? 'none' : '';
+    });
+    // Oculta documentos específicos marcados pelo usuário (questões e simulados nunca são ocultados)
+    const hidden = prefs.hiddenDocIds || {};
+    document.querySelectorAll('[data-doc-id], .docCard[id]').forEach(el => {
+      const id = el.getAttribute('data-doc-id') || el.id || '';
+      if (id && hidden[id]) el.style.display = 'none';
+      else if (id && el.dataset.jcHiddenByPref === '1') el.style.display = '';
+    });
+  }
+
+  function mountLibPrefsPanel(){
+    const lib = document.getElementById('library');
+    if (!lib || document.getElementById('jcLibPrefsCard')) return;
+    const prefs = getLibPrefs();
+    const card = document.createElement('div');
+    card.id = 'jcLibPrefsCard';
+    card.className = 'card';
+    card.style.marginBottom = '12px';
+    card.innerHTML = `
+      <div class="sectionHead">
+        <div>
+          <h3 style="margin:0;font-size:.96rem">Ocultar na minha biblioteca</h3>
+          <p class="small muted" style="margin:2px 0 0">Oculte apenas para você os materiais de outras carreiras. Questões e simulados continuam visíveis para todos.</p>
+        </div>
+      </div>
+      <label class="check" style="margin-top:8px;cursor:pointer">
+        <input type="checkbox" id="jcPrefHideSummaries" ${prefs.hideSummaries ? 'checked' : ''}>
+        <span>Ocultar resumos compartilhados nesta conta</span>
+      </label>
+    `;
+    const head = lib.querySelector('.sectionHead');
+    if (head && head.parentNode) head.parentNode.insertBefore(card, head.nextSibling);
+    else lib.prepend(card);
+
+    const chk = card.querySelector('#jcPrefHideSummaries');
+    if (chk) {
+      chk.onchange = () => {
+        const p = getLibPrefs();
+        p.hideSummaries = chk.checked;
+        try { if (typeof save === 'function') save(); } catch(_e){}
+        applyLibPrefsToDom();
+      };
+    }
+    applyLibPrefsToDom();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(mountLibPrefsPanel, 120));
+  } else {
+    setTimeout(mountLibPrefsPanel, 120);
+  }
+  window.addEventListener('hashchange', () => {
+    setTimeout(() => { mountLibPrefsPanel(); applyLibPrefsToDom(); }, 150);
+  });
+})();
+</script>
 </body>
 </html>

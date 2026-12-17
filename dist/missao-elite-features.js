@@ -59,7 +59,7 @@
       if (typeof activeCampaign === 'function') return activeCampaign();
     } catch (_e) {}
     const st = getState();
-    return (st.campaigns || []).find((c) => c.id === st.activeCampaignId) || { id: 'pmpe', name: 'PMPE — Soldado', examDate: '2027-02-21' };
+    return (st.campaigns || []).find((c) => c.id === st.activeCampaignId) || { id: '', name: '', examDate: '' };
   };
 
   const getPool = () => {
@@ -86,7 +86,7 @@
   function getEditalBlocks() {
     const camp = getActiveCampaign();
     const cname = normKey(camp?.name || '');
-    if (!cname || cname.includes('pmpe') || cname.includes('policia militar de pernambuco')) {
+    if (cname && (cname.includes('pmpe') || cname.includes('policia militar de pernambuco'))) {
       return PMPE_BLOCKS;
     }
     const missions = camp?.customCampaign?.missions || getState().customCampaign?.missions || [];
