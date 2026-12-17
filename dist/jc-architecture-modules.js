@@ -4635,7 +4635,7 @@
     const officialActions=officialLawIdsFor(law).map(id=>`<button type="button" class="ghost small" data-law-import-official="${lawEscape(id)}">${law.full_document?'Atualizar':'Importar'} ${lawEscape(OFFICIAL_LAW_IMPORTS.find(item=>item.id===id)?.title||id)} da fonte oficial</button>`).join('');
     const paragraphs=visible.map((article,offset)=>{
       const key=`${law.id}:${first+offset}`, highlighted=!!highlights[key];
-      return `<div class="jcLawParagraph${highlighted?' isHighlighted':''}"><p>${lawEscape(article)}</p><button type="button" class="ghost small" data-law-highlight="${lawEscape(key)}" aria-pressed="${highlighted}" aria-label="${highlighted?'Remover grifo do':'Grifar o'} bloco ${first+offset+1}">${highlighted?'🖍️ Grifado':'🖍️ Grifar'}</button></div>`;
+      return `<div class="jcLawParagraph${highlighted?' isHighlighted':''}"><div class="jcLawFormatted">${lawEscape(article).replace(/\s+(?=(?:§\s*\d+[º°]?|Par[áa]grafo\s+[úu]nico\b))/gi,"\n").replace(/\s+(?=(?:[IVXLCDM]{1,6})\s*[-–—]\s+)/g,"\n  ").replace(/\s+(?=[a-z]\)\s+)/g,"\n    ").replace(/\n/g,"<br>")}</div><button type="button" class="ghost small" data-law-highlight="${lawEscape(key)}" aria-pressed="${highlighted}" aria-label="${highlighted?'Remover grifo do':'Grifar o'} bloco ${first+offset+1}">${highlighted?'🖍️ Grifado':'🖍️ Grifar'}</button></div>`;
     }).join('');
     // sourceVersion pode conter o hash. Exibe-o uma vez, no campo de integridade.
     const version=String(law.sourceVersion||'').replace(/\s*[·|—-]?\s*SHA-256\s*:?\s*[a-f0-9]{64}/ig,'').trim();

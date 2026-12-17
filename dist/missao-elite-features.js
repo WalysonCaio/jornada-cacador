@@ -1081,7 +1081,7 @@
           context: qContext.slice(0, 12000),
           mode: 'explicar',
           campaign_id: camp?.dbId || null,
-          campaign: camp?.name || 'PMPE — Soldado',
+          campaign: camp?.name || 'Concurso',
         }),
       });
       if (!stillValid()) return;
@@ -1090,7 +1090,43 @@
       if (!resp.ok) throw new Error(data?.error || `Erro HTTP ${resp.status}`);
       const answer = String(data?.answer || '').trim();
       if (!answer) throw new Error('O Invocador retornou resposta vazia.');
-      outEl.innerHTML = `<div class="jcPopupAnswer">${esc(answer).replace(/\n/g, '<br>')}</div>`;
+      const cleanAiText = (raw) => {
+        // Colapsa loops de repeticao do modelo (ex.: "aquela, aquela, aquela...")
+        return String(raw || '')
+          .replace(/(\b[\p{L}0-9]+\b(?:,\s*))(?:\1){3,}/gu, '$1... ')
+          .replace(/(\b[\p{L}0-9]+\b(?:\s+\1){4,})/giu, '$1')
+          .trim();
+      };
+      const renderAiMarkdown = (raw) => {
+        const lines = esc(cleanAiText(raw)).split(/\r?\n/);
+        const html = [];
+        let inList = false;
+        const closeList = () => { if (inList) { html.push('</ul>'); inList = false; } };
+        const inline = (t) => t
+          .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+          .replace(/(^|[^*])\*([^*\n]+?)\*/g, '$1<em>$2</em>')
+          .replace(/`([^`]+)`/g, '<code>$1</code>');
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line) { closeList(); continue; }
+          if (/^(-{3,}|_{3,}|\*{3,})$/.test(line)) { closeList(); html.push('<hr class="jcAiHr">'); continue; }
+          const h = line.match(/^#{1,4}\s+(.+)$/);
+          if (h) { closeList(); html.push('<h4 class="jcAiH">' + inline(h[1]) + '</h4>'); continue; }
+          const bq = line.match(/^&gt;\s*(.+)$/);
+          if (bq) { closeList(); html.push('<blockquote class="jcAiBq">' + inline(bq[1]) + '</blockquote>'); continue; }
+          const li = line.match(/^(?:[-•*]|\d+\.)\s+(.+)$/);
+          if (li) {
+            if (!inList) { html.push('<ul class="jcAiList">'); inList = true; }
+            html.push('<li>' + inline(li[1]) + '</li>');
+            continue;
+          }
+          closeList();
+          html.push('<p class="jcAiP">' + inline(line) + '</p>');
+        }
+        closeList();
+        return html.join('');
+      };
+      outEl.innerHTML = `<div class="jcPopupAnswer jcAiFormatted">${renderAiMarkdown(answer)}</div>`;
     } catch (err) {
       if (err?.name === 'AbortError' || !stillValid()) return;
       outEl.innerHTML = `<div class="meTrapPill">Não foi possível consultar o Invocador agora: ${esc(err?.message || 'erro de conexão')}</div>`;
