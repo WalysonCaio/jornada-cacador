@@ -767,35 +767,101 @@
     }, 120);
   }
 
-  // ── 8. CRONOGRAMA ADAPTATIVO + HEATMAP DE ATIVIDADE SEMANAL ──
+  // ── 8. CRONOGRAMA ADAPTATIVO + CALENDÁRIO REAL SINCRONIZADO COM OFENSIVA E PROVA ──
+  let meCalMonthOffset = 0;
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function dateKeyLocal(d) { return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; }
+
   function renderAdaptiveScheduleAndHeatmap() {
     const mapView = document.querySelector('#map');
     if (!mapView) return;
     const st = getState();
     const camp = getActiveCampaign();
     const examDateStr = camp?.examDate || camp?.exam_date || '2027-02-21';
-    const today = new Date(`${todayKey()}T00:00:00`);
-    const examDate = new Date(`${examDateStr}T23:59:59`);
-    const daysLeft = Math.max(1, Math.ceil((examDate - today) / 86_400_000));
+    const todayStr = todayKey();
+    const today = new Date(`${todayStr}T00:00:00`);
+    const examDate = new Date(`${examDateStr}T00:00:00`);
+    const daysLeft = Math.max(0, Math.ceil((examDate - today) / 86_400_000));
+
+    const allowedWeekDays = new Set(Array.isArray(st.settings?.studyDays) && st.settings.studyDays.length ? st.settings.studyDays.map(Number) : [1, 2, 3, 4, 5, 6]);
+    let exactStudyDays = 0;
+    if (examDate >= today) {
+      for (let dt = new Date(today.getTime()); dt <= examDate; dt.setDate(dt.getDate() + 1)) {
+        if (allowedWeekDays.has(dt.getDay())) exactStudyDays++;
+      }
+    }
+    const effectiveStudyDays = Math.max(1, exactStudyDays || daysLeft || 1);
 
     const missions = camp?.customCampaign?.missions || st.customCampaign?.missions || [];
     const doneMap = st.done || {};
     const remainingMissions = missions.filter((m) => !doneMap[m.id]).length;
-    const studyDaysPerWeek = Array.isArray(st.settings?.studyDays) && st.settings.studyDays.length ? st.settings.studyDays.length : 6;
-    const effectiveStudyDays = Math.max(1, Math.round(daysLeft * (studyDaysPerWeek / 7)));
     const topicsPerDay = remainingMissions ? Math.max(1, Math.ceil(remainingMissions / effectiveStudyDays)) : 0;
+    const topicsPerWeek = remainingMissions ? Math.max(1, Math.ceil(topicsPerDay * Math.max(1, allowedWeekDays.size))) : 0;
 
-    // Monta últimas 8 semanas (56 dias) para o heatmap
+    // Sincroniza dias de ofensiva e atividade real (studyByDay está em segundos!)
     const actDays = st.activityDays || {};
     const studyByDay = st.studyByDay || {};
-    const cells = [];
-    for (let i = 55; i >= 0; i--) {
-      const d = new Date(today.getTime() - i * 86_400_000);
-      const key = d.toISOString().slice(0, 10);
-      const mins = Number(studyByDay[key] || 0);
-      const active = Boolean(actDays[key]) || mins > 0;
-      const lvl = mins >= 90 ? 3 : mins >= 35 ? 2 : active ? 1 : 0;
-      cells.push({ key, mins, lvl });
+    const streakCount = Math.max(0, Number(st.streak || 0));
+    const streakSet = new Set();
+    if (streakCount > 0) {
+      for (let i = 0; i < streakCount; i++) {
+        const sd = new Date(today.getTime() - i * 86_400_000);
+        streakSet.add(dateKeyLocal(sd));
+      }
+    }
+
+    // Descobre primeiro mês visível (início da ofensiva / atividade ou mês atual)
+    const allActiveKeys = [...new Set([...Object.keys(actDays).filter((k) => actDays[k]), ...Object.keys(studyByDay).filter((k) => Number(studyByDay[k] || 0) > 0), ...streakSet])].sort();
+    const firstActiveDate = allActiveKeys.length ? new Date(`${allActiveKeys[0]}T00:00:00`) : new Date(today.getFullYear(), today.getMonth(), 1);
+    const minMonthDate = new Date(firstActiveDate.getFullYear(), firstActiveDate.getMonth(), 1);
+    const maxMonthDate = new Date(Math.max(today.getTime(), examDate.getTime()));
+    const maxMonthFirst = new Date(maxMonthDate.getFullYear(), maxMonthDate.getMonth(), 1);
+
+    const viewMonth = new Date(today.getFullYear(), today.getMonth() + meCalMonthOffset, 1);
+    const clampedMonth = viewMonth < minMonthDate ? minMonthDate : (viewMonth > maxMonthFirst ? maxMonthFirst : viewMonth);
+    meCalMonthOffset = (clampedMonth.getFullYear() - today.getFullYear()) * 12 + (clampedMonth.getMonth() - today.getMonth());
+
+    const year = clampedMonth.getFullYear();
+    const month = clampedMonth.getMonth();
+    const firstWeekday = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const monthLabel = clampedMonth.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    const monthLabelCap = monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1);
+    const canPrev = clampedMonth > minMonthDate;
+    const canNext = clampedMonth < maxMonthFirst;
+
+    const calCells = [];
+    for (let b = 0; b < firstWeekday; b++) {
+      calCells.push('<span style="visibility:hidden"></span>');
+    }
+    for (let day = 1; day <= daysInMonth; day++) {
+      const cellDate = new Date(year, month, day);
+      const key = dateKeyLocal(cellDate);
+      const secs = Number(studyByDay[key] || 0);
+      const mins = Math.floor(secs / 60);
+      const isToday = key === todayStr;
+      const isExam = key === examDateStr;
+      const isAfterExam = cellDate > examDate;
+      const isActive = Boolean(actDays[key]) || secs > 0 || streakSet.has(key);
+      const bg = isExam
+        ? 'rgba(245,158,11,.28)'
+        : isActive
+          ? (mins >= 90 ? 'rgba(16,185,129,.78)' : mins >= 35 ? 'rgba(16,185,129,.52)' : 'rgba(16,185,129,.34)')
+          : 'rgba(148,163,184,.08)';
+      const border = isExam
+        ? '2px solid #f59e0b'
+        : isToday
+          ? '2px solid #38bdf8'
+          : isActive
+            ? '1px solid rgba(16,185,129,.55)'
+            : '1px solid rgba(148,163,184,.16)';
+      const opacity = isAfterExam ? '0.35' : '1';
+      const titleParts = [key.split('-').reverse().join('/')];
+      if (isToday) titleParts.push('HOJE');
+      if (isExam) titleParts.push('DIA DA PROVA');
+      if (streakSet.has(key)) titleParts.push(`Ofensiva (${streakCount}d)`);
+      if (mins > 0) titleParts.push(`${mins} min estudados`);
+      calCells.push(`<span title="${esc(titleParts.join(' · '))}" style="display:flex;align-items:center;justify-content:center;height:30px;border-radius:8px;font-size:.78rem;font-weight:${isToday || isExam ? '800' : '600'};background:${bg};border:${border};opacity:${opacity};color:${isExam ? '#fde68a' : isToday ? '#e0f2fe' : '#e2e8f0'}">${isExam ? `🎯${day}` : day}</span>`);
     }
 
     let panel = document.querySelector('#meAdaptiveScheduleCard');
@@ -808,31 +874,75 @@
       else mapView.prepend(panel);
     }
 
+    const examBr = examDateStr.split('-').reverse().join('/');
+    const lastRecalc = st._adaptivePlan?.calculatedAt ? new Date(st._adaptivePlan.calculatedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+
     panel.innerHTML = `
       <div class="meRadarHead">
         <div>
-          <div class="eyebrow">CRONOGRAMA ADAPTATIVO · PROVA EM ${daysLeft} DIAS</div>
-          <h3 style="margin:2px 0 0">Atrasou um dia? O plano se ajusta sozinho</h3>
-          <p class="small muted" style="margin:4px 0 0">${remainingMissions} tópico(s) restante(s) distribuídos em ~${effectiveStudyDays} dias úteis de estudo (${topicsPerDay || 1} tópico/dia até ${esc(examDateStr.split('-').reverse().join('/'))}).</p>
+          <div class="eyebrow">CRONOGRAMA ADAPTATIVO · ${daysLeft > 0 ? `PROVA EM ${daysLeft} DIAS` : 'DIA DA PROVA'}</div>
+          <h3 style="margin:2px 0 0">Atrasou um dia? O plano se ajusta até a prova</h3>
+          <p class="small muted" style="margin:4px 0 0">
+            ${remainingMissions === 0
+              ? `Edital concluído! Use os próximos <b>${daysLeft} dia(s)</b> para revisão e simulados até ${esc(examBr)}.`
+              : `Estude <b>${topicsPerDay} tópico(s)/dia</b> (~${topicsPerWeek}/semana) nos próximos <b>${effectiveStudyDays} dias de estudo</b> para bater os <b>${remainingMissions} tópico(s) restante(s)</b> até <b>${esc(examBr)}</b>.`}
+            ${lastRecalc ? ` <span style="opacity:.75">(Recalculado em ${esc(lastRecalc)})</span>` : ''}
+          </p>
         </div>
         <button type="button" class="ghost small" id="meRecalcScheduleBtn">🔄 Recalcular plano</button>
       </div>
-      <div class="meHeatmapWrap">
-        <div class="small muted" style="margin-bottom:6px">Constância nas últimas 8 semanas</div>
-        <div class="meHeatmapGrid">
-          ${cells.map((c) => `<span class="meHeatCell lvl${c.lvl}" title="${c.key}${c.mins ? ` · ${c.mins} min` : ''}"></span>`).join('')}
+      <div style="margin-top:12px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+          <div class="small" style="font-weight:700">📅 ${esc(monthLabelCap)} <span class="muted" style="font-weight:400">· Ofensiva: ${streakCount} dia(s)</span></div>
+          <div style="display:flex;gap:6px">
+            <button type="button" class="ghost small" id="meCalPrevBtn" ${canPrev ? '' : 'disabled'} style="width:auto;padding:4px 10px">‹</button>
+            <button type="button" class="ghost small" id="meCalTodayBtn" style="width:auto;padding:4px 10px">Hoje</button>
+            <button type="button" class="ghost small" id="meCalExamBtn" style="width:auto;padding:4px 10px">Prova</button>
+            <button type="button" class="ghost small" id="meCalNextBtn" ${canNext ? '' : 'disabled'} style="width:auto;padding:4px 10px">›</button>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:.7rem;color:#94a3b8;margin-bottom:4px">
+          <span>D</span><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">
+          ${calCells.join('')}
+        </div>
+        <div class="small muted" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px">
+          <span><b style="color:#38bdf8">■</b> Hoje</span>
+          <span><b style="color:#10b981">■</b> Estudo / Ofensiva</span>
+          <span><b style="color:#f59e0b">■</b> Dia da Prova (${esc(examBr)})</span>
         </div>
       </div>
     `;
 
+    panel.querySelector('#meCalPrevBtn')?.addEventListener('click', () => { meCalMonthOffset--; renderAdaptiveScheduleAndHeatmap(); });
+    panel.querySelector('#meCalNextBtn')?.addEventListener('click', () => { meCalMonthOffset++; renderAdaptiveScheduleAndHeatmap(); });
+    panel.querySelector('#meCalTodayBtn')?.addEventListener('click', () => { meCalMonthOffset = 0; renderAdaptiveScheduleAndHeatmap(); });
+    panel.querySelector('#meCalExamBtn')?.addEventListener('click', () => {
+      meCalMonthOffset = (examDate.getFullYear() - today.getFullYear()) * 12 + (examDate.getMonth() - today.getMonth());
+      renderAdaptiveScheduleAndHeatmap();
+    });
+
     panel.querySelector('#meRecalcScheduleBtn').onclick = () => {
       st._lastScheduleRecalc = new Date().toISOString();
+      st._adaptivePlan = {
+        calculatedAt: st._lastScheduleRecalc,
+        examDate: examDateStr,
+        daysLeft,
+        effectiveStudyDays,
+        remainingMissions,
+        topicsPerDay,
+        topicsPerWeek,
+        cappedToExamDate: true
+      };
       try {
         if (typeof save === 'function') save();
         if (typeof renderReverseSchedule === 'function') renderReverseSchedule();
       } catch (_e) {}
       renderAdaptiveScheduleAndHeatmap();
-      if (typeof toast === 'function') toast(`🔄 Cronograma recalculado: meta atualizada para ${topicsPerDay || 1} tópico(s) por dia de estudo até a prova!`);
+      if (typeof toast === 'function') {
+        toast(`🔄 Plano recalculado até ${examBr}: estude ${topicsPerDay || 1} tópico(s)/dia (~${topicsPerWeek || 1}/sem) nos próximos ${effectiveStudyDays} dias de estudo para fechar o edital!`);
+      }
     };
   }
 

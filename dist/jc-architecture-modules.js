@@ -1409,12 +1409,13 @@
               </div>
               <span class="tag">${boardStats.length} bancas</span>
             </div>
-            <div>
-              ${boardStats.length ? boardStats.map(b => {
+            <div id="jcBoardStatsList">
+              ${boardStats.length ? boardStats.map((b, idx) => {
                 const pctVal = b.pct !== null ? b.pct : 0;
                 const barColor = b.pct === null ? '#334155' : pctVal >= 70 ? '#10b981' : pctVal >= 50 ? '#f59e0b' : '#ef4444';
+                const hiddenExtra = idx >= 6;
                 return `
-                  <div class="jcBoardStatRow">
+                  <div class="jcBoardStatRow${hiddenExtra ? ' jcBoardStatExtra' : ''}"${hiddenExtra ? ' hidden' : ''}>
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.83rem">
                       <b>🏛️ ${profileHtml(b.board)}</b>
                       <span class="small" style="color:${b.pct === null ? '#94a3b8' : barColor};font-weight:800">
@@ -1426,6 +1427,7 @@
                 `;
               }).join('') : '<div class="empty">Nenhuma questão carregada ainda neste portal.</div>'}
             </div>
+            ${boardStats.length > 6 ? `<button type="button" class="ghost small" id="jcToggleAllBoardsBtn" style="width:100%;margin-top:8px" onclick="const list=this.previousElementSibling;const extras=list?list.querySelectorAll('.jcBoardStatExtra'):[];const expanding=[...extras].some(el=>el.hidden);extras.forEach(el=>el.hidden=!expanding);this.textContent=expanding?'Recolher lista de bancas ▴':'Ver todas as ${boardStats.length} bancas ▾';">Ver todas as ${boardStats.length} bancas ▾</button>` : ''}
           </div>
 
           <div class="card" style="margin:0">
