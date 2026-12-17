@@ -2436,3 +2436,5 @@
     }
   }, true);
 })();
+
+  try { setTimeout(() => { if (document.querySelector('#map.active')) renderAdaptiveScheduleAndHeatmap(); }, 180); } catch (_e) {}

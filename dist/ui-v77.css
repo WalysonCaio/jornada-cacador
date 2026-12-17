@@ -1443,3 +1443,86 @@ dialog.slGuildChatDialog {
   border-color: #38bdf8 !important;
   font-weight: 700;
 }
+
+/* === r212: Responsividade Celular & iPad === */
+html, body {
+  overflow-x: hidden;
+  max-width: 100vw;
+}
+#meAdaptiveScheduleCard {
+  overflow-x: hidden;
+  min-width: 0;
+}
+#meAdaptiveScheduleCard > div {
+  min-width: 0;
+}
+@media (max-width: 1024px) {
+  main.app,
+  .view.active {
+    padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .top {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    padding: 10px 12px !important;
+  }
+  .top .brand {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+  }
+  .top .topActions,
+  .top .accountActions,
+  .top .topRight {
+    flex: 0 1 auto !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: 6px !important;
+  }
+  .slFloatingGuildBtn {
+    right: 10px !important;
+    bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 6px 11px !important;
+    font-size: 0.74rem !important;
+    min-height: 34px !important;
+    opacity: 0.94;
+  }
+}
+@media (max-width: 640px) {
+  .top .brand h1,
+  .top .brand b {
+    font-size: 1rem !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hero {
+    padding: 14px !important;
+  }
+  .hero .kpiGrid,
+  .statsGrid,
+  .kpiRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  .card {
+    padding: 13px !important;
+    border-radius: 14px !important;
+  }
+  .meRadarHead {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+  }
+  .meRadarHead > button {
+    width: 100% !important;
+  }
+  select, input, textarea {
+    max-width: 100% !important;
+    font-size: 16px !important;
+  }
+}

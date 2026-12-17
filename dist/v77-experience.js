@@ -17147,8 +17147,12 @@ body.lightAppTheme .hero .metric span,
 
 
   // ── r163: Deduplicação do Caderno de Erros, Vínculo Direto de Superação (1/3 -> 3/3) e Ação Rápida "⚔️ Refazer Questão" em Todos os Cards de Erro ──
-  function deduplicateAndSanitizeErrorNotebook() {
+  let _lastDedupKey = '';
+  function deduplicateAndSanitizeErrorNotebook(force = false) {
     if (typeof state !== 'object' || !state?.errors) return;
+    const _dKey = `${window._jcSaveVersion || 0}|${state.activeCampaignId || ''}|${Object.keys(state.errors).length}`;
+    if (!force && _lastDedupKey === _dKey) return;
+    _lastDedupKey = _dKey;
     const byStmt = new Map();
     const entries = Object.entries(state.errors);
     let changed = false;
