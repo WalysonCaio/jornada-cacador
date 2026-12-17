@@ -15501,7 +15501,7 @@ body.lightAppTheme .hero .metric span,
           const realCat=typeof window.inferStrictQuestionSubject==='function'?window.inferStrictQuestionSubject(`${s.explanation||''} ${(s.points||[]).join(' ')}`,s.title||'','',[]):'Direito Constitucional';
           if(realCat&&!isInvalidTrailSubject(realCat))s.category=realCat;
         }
-        if((s?.explanation!==beforeExp||s?.mnemonic!==beforeMnem)&&s?.id&&!s._cloudPatchedOnce&&typeof cloudSession==='object'&&cloudSession?.access_token&&navigator.onLine){
+        if((s?.explanation!==beforeExp||s?.mnemonic!==beforeMnem)&&s?.id&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(s.id))&&!s._cloudPatchedOnce&&typeof cloudSession==='object'&&cloudSession?.access_token&&navigator.onLine){
           s._cloudPatchedOnce=true;
           cloudFetch(`generated_study_content?id=eq.${encodeURIComponent(s.id)}`,{
             method:'PATCH',
@@ -15600,7 +15600,7 @@ body.lightAppTheme .hero .metric span,
         if(typeof save==='function')save();
       }
       window.persistToLocalDatabase?.(state?.activeCampaignId);
-      if(s.id&&typeof cloudSession==='object'&&cloudSession?.access_token&&navigator.onLine){
+      if(s.id&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(s.id))&&typeof cloudSession==='object'&&cloudSession?.access_token&&navigator.onLine){
         try{
           await cloudFetch(`generated_study_content?id=eq.${encodeURIComponent(s.id)}`,{
             method:'PATCH',
