@@ -1388,9 +1388,7 @@
       document.body.appendChild(dlg);
       dlg.querySelector('#jcCloseToolPopupBtn').onclick = () => { abortPopupAiRequest(); dlg.close(); };
       dlg.addEventListener('close', abortPopupAiRequest);
-      dlg.addEventListener('click', (ev) => {
-        if (ev.target === dlg) dlg.close();
-      });
+      dlg.addEventListener('cancel',function(ev){ev.preventDefault();});
     }
     dlg.querySelectorAll('[data-jc-popup-tab]').forEach((b) => {
       b.onclick = () => { b.blur(); abortPopupAiRequest(); renderToolPopupTab(dlg, b.dataset.jcPopupTab, item); };
