@@ -4845,5 +4845,144 @@ setTimeout(()=>window.dismissAppBootSplash?.(),420);if(cloudSession&&!recovering
   display: inline !important;
 }
 </style>
+<style id="jc-r223-mobile-header-fix">
+/* r223: Proporção limpa do cabeçalho em celular e janela estreita */
+@media (max-width: 760px) {
+  html body header.top {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    padding: 10px 12px !important;
+  }
+  html body header.top .brand {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    gap: 8px !important;
+  }
+  html body header.top .brand h1 {
+    font-size: 0.96rem !important;
+    line-height: 1.15 !important;
+  }
+  html body header.top > .accountArea {
+    flex: 0 0 auto !important;
+    max-width: none !important;
+    width: auto !important;
+    display: inline-flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: 6px !important;
+  }
+  html body header.top .syncDot {
+    flex: 0 0 9px !important;
+    width: 9px !important;
+    height: 9px !important;
+  }
+  html body header.top .bellButton {
+    flex: 0 0 38px !important;
+    width: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    padding: 0 !important;
+    display: inline-grid !important;
+    place-items: center !important;
+    border-radius: 11px !important;
+  }
+  html body header.top #accountBtn,
+  html body header.top #accountBtn.jcTopProfilePill {
+    flex: 0 0 38px !important;
+    width: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    padding: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border-radius: 50% !important;
+    overflow: hidden !important;
+  }
+  html body header.top #accountBtn .jcHeaderProfileName {
+    display: none !important;
+  }
+  html body header.top #accountBtn .jcHeaderAvatarCircle {
+    width: 36px !important;
+    min-width: 36px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    aspect-ratio: 1 / 1 !important;
+    border-radius: 50% !important;
+    overflow: hidden !important;
+    display: block !important;
+  }
+  html body header.top #accountBtn .jcHeaderAvatarCircle img {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    border-radius: 50% !important;
+    display: block !important;
+  }
+  html body header.top #headerLogoutBtn {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 10px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 4px !important;
+    white-space: nowrap !important;
+    font-size: 0.78rem !important;
+    border-radius: 11px !important;
+  }
+  html body header.top .jcTopTimerPill {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 0 8px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 4px !important;
+    overflow: hidden !important;
+  }
+  html body header.top .jcTopTimerBtn,
+  html body header.top .jcTopTimerExpandBtn {
+    flex: 0 0 28px !important;
+    width: 28px !important;
+    min-width: 28px !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    padding: 0 !important;
+    display: inline-grid !important;
+    place-items: center !important;
+  }
+  html body header.top .jcTopTimerDigits {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    text-align: center !important;
+    font-size: 0.9rem !important;
+    white-space: nowrap !important;
+  }
+  html body header.top .jcTopXpPill {
+    flex: 0 0 auto !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 0 12px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    white-space: nowrap !important;
+    font-size: 0.84rem !important;
+  }
+}
+</style>
 </body>
 </html>
