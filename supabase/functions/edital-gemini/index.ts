@@ -29,7 +29,7 @@ const TABLE_CHROME_LINE_RE = /^(leitura|-?\s*letra|da\s+lei|letra\s+de\s+lei|lei
 
 const GENERIC_SUBJECT = /^(edital(\s+verticalizado|\s+do\s+concurso|\s+de\s+abertura|\s+esquematizado|\s+sintetizado|\s+n[ºo°]?\s*[\d\/.-]+)?.*|ciclo\s*\d+.*|conte[uú]do(s)?\s*program[aá]tico(s)?|conhecimentos?\s*(gerais|b[aá]sicos|espec[ií]ficos|complementares|t[eé]cnicos|profissionais)?|objetos?\s*de\s*avalia[cç][aã]o|disciplinas?|mat[eé]rias?|programa(s)?|anexo\s*[ivxlcdm\d]*.*|bloco\s*[ivxlcdm\d]*.*|m[oó]dulo\s*[ivxlcdm\d]*.*|parte\s*[ivxlcdm\d]*.*|geral|comum\s+a\s+todos.*|cargo\s*\d*.*|pol[ií]cia\s*(penal|militar|civil|federal|rodovi[aá]ria|cient[ií]fica|legislativa|judicial).*|corpo\s+de\s+bombeiros.*|guarda\s+(municipal|civil).*|agente\s+(penitenci[aá]rio|de\s+pol[ií]cia|socioeducativo).*|soldado.*|oficial.*|pm\s*pe.*|pp\s*pe.*|pc\s*pe.*|cbm\s*pe.*|prf.*|pf.*)$/i;
 
-export const KNOWN_SUBJECT_HEADER_RE = /^(?:disciplina\s*:\s*|mat[eé]ria\s*:\s*)?(?:[ivxlcdm\d]{1,4}\s*[.\-–—)]\s*)?(l[ií]ngua\s+portuguesa|portugu[eê]s|interpreta[cç][aã]o\s+de\s+textos?|reda[cç][aã]o(\s+oficial|\s+discursiva)?|[eé]tica(\s+no\s+servi[cç]o\s+p[uú]blico|\s+na\s+administra[cç][aã]o\s+p[uú]blica|\s+p[uú]blica|\s+e\s+cidadania)?|racioc[ií]nio\s+l[oó]gico(\s*[-e/]\s*matem[aá]tico|\s+quantitativo)?|matem[aá]tica(\s+financeira|\s+b[aá]sica|\s+e\s+racioc[ií]nio\s+l[oó]gico)?|estat[ií]stica|(no[cç][oõ]es\s+de\s+)?inform[aá]tica|tecnologia\s+da\s+informa[cç][aã]o(\s+e\s+comunica[cç][aã]o)?|atualidades(\s*\(.*\)|\s+e\s+conhecimentos\s+gerais)?|conhecimentos\s+regionais.*|hist[oó]ria(\s+de\s+pernambuco|\s+do\s+brasil|\s+geral)?|geografia(\s+de\s+pernambuco|\s+do\s+brasil|\s+geral)?|(no[cç][oõ]es\s+de\s+)?direito\s+(constitucional|administrativo|penal(\s+militar)?|processual\s+penal(\s+militar)?|militar|civil|processual\s+civil|tribut[aá]rio|previdenci[aá]rio|eleitoral|do\s+trabalho|ambiental|financeiro|empresarial|consumidor|internacional|humanos).*|direitos?\s+humanos(\s+e\s+participa[cç][aã]o\s+social|\s+e\s+cidadania|\s+e\s+legisla[cç][aã]o.*)?|legisla[cç][aã]o\s+(estadual|especial|extravagante|institucional|penal(\s+especial)?|espec[ií]fica|municipal|de\s+tr[aâ]nsito|aplicada|pertinente|penitenci[aá]ria|do\s+sistema\s+prisional).*|leis?\s+(especiais|extravagantes|penais\s+especiais).*|(?:no[cç][oõ]es\s+de\s+)?execu[cç][aã]o\s+penal.*|(?:no[cç][oõ]es\s+de\s+)?direito\s+penitenci[aá]rio.*|estatuto.*|criminologia|(no[cç][oõ]es\s+de\s+)?criminologia|(no[cç][oõ]es\s+de\s+)?medicina\s+legal|(no[cç][oõ]es\s+de\s+)?administra[cç][aã]o(\s+p[uú]blica|\s+geral|\s+financeira\s+e\s+or[cç]ament[aá]ria)?|afo|arquivologia|(no[cç][oõ]es\s+de\s+)?arquivologia|contabilidade(\s+geral|\s+p[uú]blica)?|economia|l[ií]ngua\s+(inglesa|espanhola|estrangeira).*|ingl[eê]s|espanhol|f[ií]sica|qu[ií]mica|biologia|anatomia\s+humana|primeiros\s+socorros|defesa\s+civil)$/i;
+export const KNOWN_SUBJECT_HEADER_RE = /^(?:disciplina\s*:\s*|mat[eé]ria\s*:\s*)?(?:[ivxlcdm\d]{1,4}\s*[.\-–—)]\s*)?(l[ií]ngua\s+portuguesa|portugu[eê]s|interpreta[cç][aã]o\s+de\s+textos?|reda[cç][aã]o(\s+oficial|\s+discursiva)?|[eé]tica(\s+no\s+servi[cç]o\s+p[uú]blico|\s+na\s+administra[cç][aã]o\s+p[uú]blica|\s+p[uú]blica|\s+e\s+cidadania)?|racioc[ií]nio\s+l[oó]gico(\s*[-e/]\s*matem[aá]tico|\s+quantitativo)?|matem[aá]tica(\s+financeira|\s+b[aá]sica|\s+e\s+racioc[ií]nio\s+l[oó]gico)?|estat[ií]stica|(no[cç][oõ]es\s+de\s+)?inform[aá]tica|tecnologia\s+da\s+informa[cç][aã]o(\s+e\s+comunica[cç][aã]o)?|atualidades(\s*\(.*\)|\s+e\s+conhecimentos\s+gerais)?|conhecimentos\s+regionais.*|hist[oó]ria(\s+de\s+pernambuco|\s+do\s+brasil|\s+geral)?|geografia(\s+de\s+pernambuco|\s+do\s+brasil|\s+geral)?|(no[cç][oõ]es\s+de\s+)?direito\s+(constitucional|administrativo|penal(\s+militar)?|processual\s+penal(\s+militar)?|militar|civil|processual\s+civil|tribut[aá]rio|previdenci[aá]rio|eleitoral|do\s+trabalho|ambiental|financeiro|empresarial|consumidor|internacional|humanos).*|direitos?\s+humanos(\s+e\s+participa[cç][aã]o\s+social|\s+e\s+cidadania|\s+e\s+legisla[cç][aã]o.*)?|legisla[cç][aã]o\s+(estadual|especial|extravagante|institucional|penal(\s+especial)?|espec[ií]fica|municipal|de\s+tr[aâ]nsito|aplicada|pertinente|penitenci[aá]ria|do\s+sistema\s+prisional).*|leis?\s+(especiais|extravagantes|penais\s+especiais).*|(?:no[cç][oõ]es\s+de\s+)?execu[cç][aã]o\s+penal.*|(?:no[cç][oõ]es\s+de\s+)?direito\s+penitenci[aá]rio.*|estatuto.*|criminologia|(no[cç][oõ]es\s+de\s+)?criminologia|(no[cç][oõ]es\s+de\s+)?medicina\s+legal|(no[cç][oõ]es\s+de\s+)?administra[cç][aã]o(\s+p[uú]blica|\s+geral|\s+financeira\s+e\s+or[cç]ament[aá]ria)?|afo|arquivologia|(no[cç][oõ]es\s+de\s+)?arquivologia|contabilidade(\s+geral|\s+p[uú]blica)?|economia|conhecimentos\s+banc[aá]rios(\s+.*)?|legisla[cç][aã]o\s+banc[aá]ria(\s+.*)?|legisla[cç][aã]o\s+pr[oó]pria(\s*[-–—]?\s*.*)?|atualidades\s+(do\s+)?mercado\s+financeiro(\s+.*)?|vendas\s+e\s+negocia[cç][aã]o|atendimento\s+(banc[aá]rio|ao\s+p[uú]blico)|l[ií]ngua\s+(inglesa|espanhola|estrangeira).*|ingl[eê]s|espanhol|f[ií]sica|qu[ií]mica|biologia|anatomia\s+humana|primeiros\s+socorros|defesa\s+civil)$/i;
 
 export function isGenericSubjectName(value: unknown, campaignName = "", docTitle = ""): boolean {
   const s = normalizeSearch(value).replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -162,7 +162,7 @@ const SUBJECTS = [
   /direito constitucional/i, /direito administrativo/i, /direito penal/i, /direito processual/i, /direito civil|direito tribut[aá]rio|direito previdenci[aá]rio|direito eleitoral/i,
   /direito penal militar|processual penal militar|estatuto dos policiais|legisla[cç][aã]o institucional/i,
   /direitos? humanos/i, /legisla[cç][aã]o|leis? extravagantes|maria da penha|crimes hediondos/i, /no[cç][oõ]es de/i, /atualidades/i, /hist[oó]ria/i, /geografia/i,
-  /ingl[eê]s|espanhol/i, /ci[eê]ncias/i, /biologia|f[ií]sica|qu[ií]mica/i, /contabilidade|administra[cç][aã]o|economia|arquivologia|afo/i, /[eé]tica|redac[aã]o oficial|criminologia|medicina legal|tr[aâ]nsito/i,
+  /ingl[eê]s|espanhol/i, /ci[eê]ncias/i, /biologia|f[ií]sica|qu[ií]mica/i, /contabilidade|administra[cç][aã]o|economia|arquivologia|afo/i, /conhecimentos banc[aá]rios|legisla[cç][aã]o banc[aá]ria|mercado financeiro|matem[aá]tica financeira|vendas e negocia[cç][aã]o|atendimento banc[aá]rio/i, /[eé]tica|redac[aã]o oficial|criminologia|medicina legal|tr[aâ]nsito/i,
 ];
 const NUMBERED_SYLLABUS = /(?:^|\n)\s*(?:1|01|I)\s*(?:[.\-)]\s+|\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ]|\n)[^\n]{4,}[\s\S]{5,600}(?:^|\n)\s*(?:2|02|II)\s*(?:[.\-)]\s+|\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ]|\n)[^\n]{4,}/;
 
@@ -239,6 +239,30 @@ export async function runChunked(
 
 const ADMIN_ONLY = /^(inscri(c|ç)(a|ã)o|cronograma|remunera(c|ç)(a|ã)o|vagas?|isen(c|ç)(a|ã)o|taxa de inscri(c|ç)(a|ã)o|resultado|recursos?|exame m[eé]dico|teste de aptid(a|ã)o f[ií]sica|investiga(c|ç)(a|ã)o social|documentos?|matr[ií]cula|curso de forma(c|ç)(a|ã)o)$/i;
 
+export function splitCompoundSyllabusBlock(topic: string): string[] {
+  const cleanTopic = sanitizeWatermarkText(topic).replace(/\s+/g, " ").trim();
+  if (cleanTopic.length <= 180) return [cleanTopic];
+  // Split giant blocks on clear top-level sentence/domain boundaries (". Novo Tema: ...")
+  const sectionParts = cleanTopic
+    .split(/(?<=\.)\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ][A-Za-zÁÉÍÓÚÂÊÔÃÕÇáéíóúâêôãõç\s]{3,42}:\s+)/)
+    .map((p) => p.trim())
+    .filter((p) => p.length >= 6);
+  const out: string[] = [];
+  for (const part of (sectionParts.length >= 2 ? sectionParts : [cleanTopic])) {
+    if (part.length <= 180) { out.push(part); continue; }
+    const semiIdx = part.indexOf(":");
+    const prefix = semiIdx > 0 && semiIdx <= 55 ? part.slice(0, semiIdx).trim() : "";
+    const body = prefix ? part.slice(semiIdx + 1).trim() : part;
+    const chunks = body.split(/\s*;\s+/).map((c) => c.trim()).filter((c) => c.length >= 4);
+    if (chunks.length >= 3) {
+      for (const ch of chunks) out.push(prefix ? `${prefix}: ${ch}` : ch);
+    } else {
+      out.push(part);
+    }
+  }
+  return out.length ? out : [cleanTopic];
+}
+
 export function splitNumberedTopicBlock(topic: string): string[] {
   const cleanTopic = sanitizeWatermarkText(topic).replace(/\s+/g, " ").trim();
   if (cleanTopic.length <= 140) return [cleanTopic];
@@ -280,6 +304,10 @@ const TOPIC_DISCIPLINE_RULES: Array<{ subject: string; re: RegExp }> = [
   { subject: "Legislação Especial", re: /\b(12[\s.]*850\/2013|organizacoes criminosas|9[\s.]*613\/1998|lavagem de dinheiro|9[\s.]*455\/1997|antitortura|12[\s.]*846\/2013|anticorrupcao|13[\s.]*869\/2019|abuso de autoridade|10[\s.]*826\/2003|estatuto do desarmamento|11[\s.]*343\/2006|lei de drogas|13[\s.]*964\/2019|lei de execucao penal|sistema penitenciario federal|11[\s.]*671\/2008|atencao integral a saude das pessoas privadas de liberdade|plano estrategico de educacao no ambito do sistema prisional|atencao as mulheres em situacao de privacao de liberdade)\b/i },
   { subject: "Direito Militar", re: /\b(estatuto dos policiais militares|codigo disciplinar dos militares|penal militar|processual penal militar|sunor|lei\s*6[\s.]*783|lei\s*11[\s.]*817)\b/i },
   { subject: "História de Pernambuco", re: /\b(insurreicao pernambucana|revolucao pernambucana|confederacao do equador|revolucao praieira|capitania de pernambuco|guerra dos mascates)\b/i },
+  { subject: "Conhecimentos Bancários", re: /\b(sistema financeiro nacional|banco central|conselho monet[aá]rio nacional|opera[cç][oõ]es de cr[eé]dito|cr[eé]dito rural|pronaf|fne|bndes|finame|fat|microfinan[cç]as|conta corrente|cdb|rdb|fundos de investimentos|caderneta de poupan[cç]a|t[ií]tulos de capitaliza[cç][aã]o|previd[eê]ncia privada|spb|garantias do sfn|fian[cç]a e aval|aliena[cç][aã]o fiduci[aá]ria|t[ií]tulos de cr[eé]dito|nota promiss[oó]ria|duplicata|cheque)\b/i },
+  { subject: "Legislação Bancária", re: /\b(banco do nordeste|c[oó]digo de conduta [eé]tica|responsabilidade socioambiental|estrat[eé]gia asg|lgpd|13[\s.]*709|12[\s.]*846|decreto n[ºo°]?\s*11[\s.]*129|seguran[cç]a cibern[eé]tica|resolu[cç][aã]o cmn|4[\s.]*893)\b/i },
+  { subject: "Atualidades do Mercado Financeiro", re: /\b(era digital|internet banking|mobile banking|open banking|open finance|fintechs|big techs|shadow banking|criptomoedas|arranjos de pagamento|pix|transforma[cç][aã]o digital)\b/i },
+  { subject: "Matemática Financeira", re: /\b(juros simples|juros compostos|capitaliza[cç][aã]o|descontos?|taxas? de juros|nominal, efetiva|sistemas de amortiza[cç][aã]o|sac e price|custo real efetivo|taxas? de retorno)\b/i },
   { subject: "Geografia de Pernambuco", re: /\b(mesorregioes de pernambuco|bacias hidrograficas de pernambuco|relevo de pernambuco|agreste e sertao pernambucano)\b/i },
 ];
 
@@ -355,7 +383,7 @@ export function extractStructuredEditalTopics(
     if (rawBody.length < 3) return;
     const subKey = normalizeSearch(currentSubject);
     if (ADMIN_ONLY.test(normalizeSearch(rawBody)) || normalizeSearch(rawBody) === subKey) return;
-    const pieces = splitNumberedTopicBlock(rawBody);
+    const pieces = splitNumberedTopicBlock(rawBody).flatMap((p) => splitCompoundSyllabusBlock(p));
     for (const piece of pieces) {
       const stripped = piece.replace(/^\d{1,2}\s*(?:[.\-)]\s*|\s+)/, "").trim();
       if (stripped.length < 2) continue;
@@ -402,11 +430,13 @@ export function extractStructuredEditalTopics(
       }
     }
 
-    const inlineNum = line.match(/^0?(\d{1,3})(?:\.(\d{1,2}))?(?:\s*[.\-)]\s*|\s+)([A-ZÀ-Ýa-zà-ÿ].*)$/);
+    if (/^RELA[CÇ][AÃ]O\s+(?:COM\s+AS\s+|DE\s+)?AULAS\b/i.test(line)) { flushTopic(); break; }
+    const inlineNum = line.match(/^(?:T[OÓ]PICO\s+)?0?(\d{1,3})(?:\.(\d{1,2})(?:\.(\d{1,2}))?)?(?:\s*[.\-–—)]\s*|\s+)([A-ZÀ-Ýa-zà-ÿ].*)$/i);
     if (inlineNum) {
       const n = Number(inlineNum[1]);
       const subN = inlineNum[2] ? Number(inlineNum[2]) : null;
-      const rest = inlineNum[3].trim();
+      const subSubN = inlineNum[3] ? Number(inlineNum[3]) : null;
+      const rest = inlineNum[4].trim();
       const isLawContinuation = /^(?:a\s+\d+|de\s+\d+|\d|º|°|da\s+lei|do\s+decreto|do\s+c[oó]digo|da\s+constitui[cç][aã]o|e\s+\d+)/i.test(rest);
       if (!isLawContinuation) {
         const isFirstInSubject = currentTableNum === 0 && n >= 1 && n <= 400;
@@ -1008,7 +1038,7 @@ REGRAS OBRIGATÓRIAS:
 2. Se o PDF possuir vários cargos, use somente o cargo que corresponda ao nome do portal ou do arquivo. Se não for possível identificar com segurança, registre um aviso em meta.warnings; não misture silenciosamente cargos diferentes.
 3. ATENÇÃO CRÍTICA SOBRE DISCIPLINAS (subject): subject DEVE ser o nome individual de cada matéria/disciplina (ex.: "Língua Portuguesa", "Raciocínio Lógico-Matemático", "Informática", "História de Pernambuco", "Direito Constitucional", "Direito Administrativo", "Direito Penal", "Direito Processual Penal", "Legislação Extravagante"). NUNCA agrupe várias disciplinas sob um único subject genérico como "Conhecimentos Gerais", "Conhecimentos Básicos", "Conhecimentos Específicos", "Conteúdo Programático", "Edital" ou o nome do cargo. Cada disciplina do edital precisa ter seu próprio subject separado.
 4. unit representa apenas bloco intermediário dentro daquela disciplina quando existir. Se o edital tiver "Conhecimentos Gerais > Língua Portuguesa", o subject é "Língua Portuguesa" (e NÃO "Conhecimentos Gerais").
-5. topic deve ser um item de estudo atômico e fiel. Separe enumerações apenas quando o próprio edital apresentar conteúdos distintos; preserve artigos, leis, decretos, intervalos e qualificadores.
+5. topic deve ser um item de estudo ATÔMICO e estudável em 1 sessão (máximo ~140 caracteres sempre que possível). NUNCA junte dois assuntos grandes no mesmo tópico (ex.: não cole "Direitos Sociais" com "Organização do Estado" nem corte frases no meio). Quando o edital usar numeração hierárquica (ex.: TÓPICO 05 e TÓPICO 05.1, 05.2), coloque o título pai em "unit" e cada subtópico em seu próprio "topic". Se uma linha de curso começar com "RELAÇÃO COM AULAS", ignore-a para não duplicar tópicos.
 6. Não transforme título de disciplina em tópico e NUNCA crie tópicos ou missões com palavras de nível de incidência ("ALTA", "MÉDIA", "BAIXA", "INCIDÊNCIA ALTA", "CAI MUITO", etc.). Quando uma disciplina possuir um título de CONTEÚDO (bloco pai terminado em ":") seguido de subitens/assuntos (com marcadores • ou →), não crie uma missão vazia só com o título do conteúdo; coloque o nome do conteúdo em unit e forme topic como "Nome do Conteúdo — Assunto".
 7. Ignore inscrições, vagas, cotas, salários, datas, etapas, TAF, exames médicos, recursos, documentação e demais regras administrativas, salvo quando fizerem parte expressa de uma disciplina cobrada.
 8. Preserve em edital_order a ordem original, mas organize learning_order como um professor planejando um currículo: fundamentos e pré-requisitos antes de aplicações e conteúdos avançados. Dentro de cada disciplina, cada etapa deve preparar a próxima.
