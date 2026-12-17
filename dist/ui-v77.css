@@ -1526,3 +1526,9 @@ html, body {
     font-size: 16px !important;
   }
 }
+
+/* r215 selectedOption highlight */
+.optionMainBtn.selectedOption,.optionMainBtn[aria-pressed="true"],.questionOptions button.selectedOption,.lessonOption.selectedOption,.duelOptBtn.selectedOption{border-color:#38bdf8!important;background:linear-gradient(145deg,rgba(14,116,144,.42),rgba(8,47,73,.82))!important;color:#ffffff!important;box-shadow:0 0 0 2px rgba(56,189,248,.35),0 8px 20px rgba(8,47,73,.45)!important}
+.optionMainBtn.selectedOption .optLetterBadge,.optionMainBtn[aria-pressed="true"] .optLetterBadge{background:#38bdf8!important;border-color:#7dd3fc!important;color:#062033!important}
+body.lightPaperMode .optionMainBtn.selectedOption,body.lightPaperMode .optionMainBtn[aria-pressed="true"]{background:#e0f2fe!important;border-color:#0284c7!important;color:#0c4a6e!important;box-shadow:0 0 0 2px rgba(2,132,199,.25)!important}
+body.lightPaperMode .optionMainBtn.selectedOption .optLetterBadge,body.lightPaperMode .optionMainBtn[aria-pressed="true"] .optLetterBadge{background:#0284c7!important;border-color:#0369a1!important;color:#ffffff!important}
