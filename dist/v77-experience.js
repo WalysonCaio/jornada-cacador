@@ -12428,7 +12428,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
           head.insertAdjacentHTML('afterend',`
             <div class="slBannerCard slTrailBanner" id="slTrailHeroBanner">
               <div class="slBannerArtWrap">
-                <img src="login-banner.jpg" alt="Sistema Solo Leveling" class="slBannerArtImg" loading="lazy">
+                <img src="login-banner.jpg" alt="Jornada do Caçador" class="slBannerArtImg" loading="lazy">
               </div>
               <div class="slBannerContent">
                 <div class="slSystemBadge">⚡ DUNGEON TRILHA · DISCIPLINAS DO PORTAL</div>
@@ -13441,7 +13441,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
   setTimeout(purgeInvalidPedagogicalErrors,800);
 
   const STORY_BANNERS=[
-    {id:'solo',name:'Caçador Solo Leveling',url:'./login-banner.jpg'},
+    {id:'solo',name:'Caçador',url:'./login-banner.jpg'},
     {id:'boss',name:'Arena das Bancas',url:'./bancas-boss-banner.jpg'},
     {id:'tactical',name:'Comando Tático',url:'./og-banner-1200x630.jpg'}
   ];
@@ -14992,7 +14992,7 @@ body.lightAppTheme .hero .metric span,
     const menuBtn = document.querySelector('#globalThemeToggleBtn');
     if (menuBtn) {
       menuBtn.innerHTML = isLight ? '🌙<span>Tema Escuro</span>' : '☀️<span>Tema Claro</span>';
-      menuBtn.title = isLight ? 'Voltar para o Tema Escuro (Solo Leveling)' : 'Ativar Tema Claro em todo o site';
+      menuBtn.title = isLight ? 'Voltar para o tema escuro' : 'Ativar Tema Claro em todo o site';
     }
     const settingsBtn = document.querySelector('#settingsThemeToggleBtn');
     if (settingsBtn) {
