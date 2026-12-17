@@ -51,6 +51,73 @@ export function sanitizeWatermarkText(value: unknown): string {
     .trim();
 }
 
+const PAGE_BOILERPLATE_RE = /^(?:#\s*faz\s*quest[aã]o.*|youtube\s*[-:–].*|insta(?:gram)?\s*[-:–].*|(?:www\.)?faz\s*quest[aã]o\.com.*)$/i;
+
+/**
+ * Palavras do nome do titular, repetido como marca d'água em cada página (às vezes intercalado com o texto do edital).
+ * Uma palavra é do titular quando quase todas as suas ocorrências caem perto de uma linha de e-mail, em 2+ páginas.
+ * Com 1 página só vale o caso simples: uma linha com cara de nome logo acima do e-mail.
+ */
+const NAME_LIKE_RE = /^[A-ZÀ-Ý][a-zà-ÿ]+(?:\s+(?:d[aeo]s?|e|[A-ZÀ-Ý][a-zà-ÿ]+)){1,5}$/;
+const CAPITALIZED_WORD_RE = /[A-ZÀ-Ý][a-zà-ÿ]{2,}/g;
+
+export function collectWatermarkNames(pages: EditalPage[]): string[] {
+  const tokens = new Set<string>();
+  const windowPages = new Map<string, Set<number>>();
+  const windowCount = new Map<string, number>();
+  const totalCount = new Map<string, number>();
+  const allText = pages.map((p) => String(p.text ?? "")).join("\n");
+  for (const w of allText.match(CAPITALIZED_WORD_RE) ?? []) totalCount.set(w, (totalCount.get(w) ?? 0) + 1);
+  for (const p of pages) {
+    const lines = String(p.text ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    for (let i = 0; i < lines.length; i++) {
+      if (!EMAIL_LINE_RE.test(lines[i])) continue;
+      const prev = lines[i - 1] ?? "";
+      if (NAME_LIKE_RE.test(prev) && prev.length <= 65 && !KNOWN_SUBJECT_HEADER_RE.test(prev) && !GENERIC_SUBJECT.test(normalizeSearch(prev))) {
+        for (const w of prev.match(CAPITALIZED_WORD_RE) ?? []) tokens.add(w);
+      }
+      for (const line of lines.slice(Math.max(0, i - 8), i + 9)) {
+        for (const w of new Set(line.match(CAPITALIZED_WORD_RE) ?? [])) {
+          windowCount.set(w, (windowCount.get(w) ?? 0) + 1);
+          if (!windowPages.has(w)) windowPages.set(w, new Set());
+          windowPages.get(w)!.add(p.page);
+        }
+      }
+    }
+  }
+  if (pages.length >= 2) {
+    for (const [w, set] of windowPages) {
+      const win = windowCount.get(w) ?? 0;
+      if (set.size >= 2 && (totalCount.get(w) ?? 0) <= win + 1) tokens.add(w);
+    }
+  }
+  return [...tokens];
+}
+
+const escapeRe = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Remove e-mail, CPF e o nome do titular do texto das páginas, antes de qualquer análise ou gravação. */
+export function scrubEditalPages(pages: EditalPage[]): EditalPage[] {
+  const names = collectWatermarkNames(pages);
+  const nameRes = names.map((n) => new RegExp(escapeRe(n) + "(?![a-zà-ÿ])", "g"));
+  return pages.map((p) => {
+    const lines = String(p.text ?? "").split(/\r?\n/);
+    // O nome só é removido perto das linhas de e-mail (±8 linhas), onde a marca d'água realmente está.
+    // Assim "Duarte Coelho" no meio do conteúdo do edital não é afetado.
+    const near = new Set<number>();
+    lines.forEach((l, i) => {
+      if (!EMAIL_LINE_RE.test(l.trim())) return;
+      for (let k = Math.max(0, i - 8); k <= Math.min(lines.length - 1, i + 8); k++) near.add(k);
+    });
+    const cleaned = lines.map((line, i) => {
+      let out = line;
+      if (near.has(i)) for (const re of nameRes) out = out.replace(re, " ");
+      return out.replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, " ").replace(/(?:cpf\s*:?\s*)?\d{3}\.?\d{3}\.?\d{3}[-./]\d{2}/gi, " ").replace(/[ \t]{2,}/g, " ");
+    });
+    return { page: p.page, text: cleaned.join("\n") };
+  });
+}
+
 /** Limpa linhas de marca d'água (nome + e-mail + CPF) e cabeçalhos de tabela verticalizada. */
 export function cleanEditalPageLines(pageText: string): string[] {
   const fullStr = String(pageText ?? "");
@@ -70,9 +137,13 @@ export function cleanEditalPageLines(pageText: string): string[] {
       }
     }
   }
+  for (let i = 0; i < rawLines.length; i++) {
+    if (/^#\s*faz\s*quest[aã]o/i.test(rawLines[i]) && i + 1 < rawLines.length && /^\d{1,3}$/.test(rawLines[i + 1])) removeIdx.add(i + 1);
+  }
   const out: string[] = [];
   for (let i = 0; i < rawLines.length; i++) {
     if (removeIdx.has(i)) continue;
+    if (PAGE_BOILERPLATE_RE.test(rawLines[i])) continue;
     let line = sanitizeWatermarkText(rawLines[i]);
     if (!line) continue;
     if (INCIDENCE_ONLY_LINE_RE.test(line) || LEGEND_OR_CHECKLIST_LINE_RE.test(line)) continue;
@@ -289,33 +360,36 @@ export function splitNumberedTopicBlock(topic: string): string[] {
   return [cleanTopic];
 }
 
-const TOPIC_DISCIPLINE_RULES: Array<{ subject: string; re: RegExp }> = [
-  { subject: "Língua Portuguesa", re: /\b(compreensao e interpretacao|tipologia textual|generos textuais|ortografia|coesao|coerencia|morfossintatica|classes de palavras|coordenacao entre oracoes|subordinacao entre oracoes|sinais de pontuacao|concordancia verbal|regencia verbal|indicativo de crase|pronomes atonos|colocacao pronominal|semantica|figuras de linguagem|redacao oficial)\b/i },
-  { subject: "Ética no Serviço Público", re: /\b(etica e moral|etica, principios e valores|etica e democracia|etica e funcao publica|etica no setor publico|codigo de etica|decreto n[ºo°]?\s*46[\s.]*852|sindicancias? investigativa)\b/i },
-  { subject: "Legislação Estadual", re: /\b(codigo penitenciario do estado de pernambuco|15[\s.]*755\/2016|106\/2007|422\/2019|150\/2009|6[\s.]*123\/1968|regime juridico dos funcionarios publicos civis do estado de pernambuco|policial penal de pernambuco|normas disciplinares dos policiais penais)\b/i },
-  { subject: "Informática", re: /\b(sistema operacional|ambientes linux e windows|redes de computadores|intranet|microsoft edge|mozilla firefox|google chrome|correio eletronico|computacao na nuvem|cloud computing|arquivos, pastas e programas|seguranca da informacao|virus, worms|antivirus|firewall|procedimentos de backup|cloud storage)\b/i },
-  { subject: "Raciocínio Lógico", re: /\b(estruturas logicas|logica de argumentacao|logica sentencial|proposicoes simples e compostas|tabelas verdade|equivalencias|leis de de morgan|diagramas logicos|logica de primeira ordem|principios de contagem|operacoes com conjuntos|problemas aritmeticos, geometricos e matriciais)\b/i },
-  { subject: "Atualidades", re: /\b(topicos relevantes e atuais|seguranca prisional nacional|somente para prova discursiva)\b/i },
-  { subject: "Direito Administrativo", re: /\b(estado, governo e administracao publica|direito administrativo\. objeto|ato administrativo|extincao do ato administrativo|cassacao, anulacao, revogacao e convalidacao|decadencia administrativa|agentes publicos.*cargo, emprego e funcao|poderes da administracao publica|hierarquico, disciplinar, regulamentar e de policia|regime juridico-administrativo|responsabilidade civil do estado|servicos publicos.*concessao, permissao|organizacao administrativa.*autarquias, fundacoes|controle da administracao publica|improbidade administrativa|8[\s.]*429\/1992|9[\s.]*784\/1999)\b/i },
-  { subject: "Direito Constitucional", re: /\b(constituicao da republica federativa do brasil de 1988|aplicabilidade das normas constitucionais|eficacia plena, contida e limitada|direitos e garantias fundamentais|direitos e deveres individuais e coletivos|organizacao politico-administrativa do estado|poder executivo.*presidente da republica|poder legislativo.*processo legislativo|poder judiciario.*conselho nacional de justica|funcoes essenciais a justica)\b/i },
-  { subject: "Direito Processual Penal", re: /\b(disposicoes preliminares do codigo de processo penal|inquerito policial|acao penal|9[\s.]*296\/1996|interceptacao telefonica|juiz, ministerio publico, acusado, defensor|prisao, liberdade provisoria e fianca|crimes de responsabilidade dos funcionarios publicos|habeas corpus e seu processo|aplicaveis ao direito processual penal)\b/i },
-  { subject: "Direito Penal", re: /\b(aplicacao da lei penal|lei penal no tempo e no espaco|territorialidade e extraterritorialidade|fato tipico e seus elementos|crime consumado e tentado|ilicitude e causas de exclusao|culpabilidade|imputabilidade penal|concurso de pessoas|crimes contra a pessoa|crimes contra o patrimonio|crimes contra a fe publica|crimes contra a administracao publica|8[\s.]*072\/1990|delitos hediondos|aplicaveis ao direito penal)\b/i },
-  { subject: "Direitos Humanos e Participação Social", re: /\b(declaracao universal dos direitos humanos|regras minimas da onu|tratamento de pessoas presas|programa nacional de direitos humanos|7[\s.]*037\/2009|conselhos da comunidade|conselhos penitenciarios|arts\. 62 a 64 da lei de execucao penal)\b/i },
-  { subject: "Legislação Especial", re: /\b(12[\s.]*850\/2013|organizacoes criminosas|9[\s.]*613\/1998|lavagem de dinheiro|9[\s.]*455\/1997|antitortura|12[\s.]*846\/2013|anticorrupcao|13[\s.]*869\/2019|abuso de autoridade|10[\s.]*826\/2003|estatuto do desarmamento|11[\s.]*343\/2006|lei de drogas|13[\s.]*964\/2019|lei de execucao penal|sistema penitenciario federal|11[\s.]*671\/2008|atencao integral a saude das pessoas privadas de liberdade|plano estrategico de educacao no ambito do sistema prisional|atencao as mulheres em situacao de privacao de liberdade)\b/i },
-  { subject: "Direito Militar", re: /\b(estatuto dos policiais militares|codigo disciplinar dos militares|penal militar|processual penal militar|sunor|lei\s*6[\s.]*783|lei\s*11[\s.]*817)\b/i },
-  { subject: "História de Pernambuco", re: /\b(insurreicao pernambucana|revolucao pernambucana|confederacao do equador|revolucao praieira|capitania de pernambuco|guerra dos mascates)\b/i },
-  { subject: "Conhecimentos Bancários", re: /\b(sistema financeiro nacional|banco central|conselho monet[aá]rio nacional|opera[cç][oõ]es de cr[eé]dito|cr[eé]dito rural|pronaf|fne|bndes|finame|fat|microfinan[cç]as|conta corrente|cdb|rdb|fundos de investimentos|caderneta de poupan[cç]a|t[ií]tulos de capitaliza[cç][aã]o|previd[eê]ncia privada|spb|garantias do sfn|fian[cç]a e aval|aliena[cç][aã]o fiduci[aá]ria|t[ií]tulos de cr[eé]dito|nota promiss[oó]ria|duplicata|cheque)\b/i },
-  { subject: "Legislação Bancária", re: /\b(banco do nordeste|c[oó]digo de conduta [eé]tica|responsabilidade socioambiental|estrat[eé]gia asg|lgpd|13[\s.]*709|12[\s.]*846|decreto n[ºo°]?\s*11[\s.]*129|seguran[cç]a cibern[eé]tica|resolu[cç][aã]o cmn|4[\s.]*893)\b/i },
-  { subject: "Atualidades do Mercado Financeiro", re: /\b(era digital|internet banking|mobile banking|open banking|open finance|fintechs|big techs|shadow banking|criptomoedas|arranjos de pagamento|pix|transforma[cç][aã]o digital)\b/i },
-  { subject: "Matemática Financeira", re: /\b(juros simples|juros compostos|capitaliza[cç][aã]o|descontos?|taxas? de juros|nominal, efetiva|sistemas de amortiza[cç][aã]o|sac e price|custo real efetivo|taxas? de retorno)\b/i },
-  { subject: "Geografia de Pernambuco", re: /\b(mesorregioes de pernambuco|bacias hidrograficas de pernambuco|relevo de pernambuco|agreste e sertao pernambucano)\b/i },
+type RuleScope = "all" | "policial" | "pe" | "bancario";
+const TOPIC_DISCIPLINE_RULES: Array<{ subject: string; scope: RuleScope; re: RegExp }> = [
+  { subject: "Língua Portuguesa", scope: "all", re: /\b(compreensao e interpretacao|tipologia textual|generos textuais|ortografia|coesao|coerencia|morfossintatica|classes de palavras|coordenacao entre oracoes|subordinacao entre oracoes|sinais de pontuacao|concordancia verbal|regencia verbal|indicativo de crase|pronomes atonos|colocacao pronominal|semantica|figuras de linguagem|redacao oficial)\b/i },
+  { subject: "Ética no Serviço Público", scope: "pe", re: /\b(etica e moral|etica, principios e valores|etica e democracia|etica e funcao publica|etica no setor publico|codigo de etica|decreto n[ºo°]?\s*46[\s.]*852|sindicancias? investigativa)\b/i },
+  { subject: "Legislação Estadual", scope: "pe", re: /\b(codigo penitenciario do estado de pernambuco|15[\s.]*755\/2016|106\/2007|422\/2019|150\/2009|6[\s.]*123\/1968|regime juridico dos funcionarios publicos civis do estado de pernambuco|policial penal de pernambuco|normas disciplinares dos policiais penais)\b/i },
+  { subject: "Informática", scope: "all", re: /\b(sistema operacional|ambientes linux e windows|redes de computadores|intranet|microsoft edge|mozilla firefox|google chrome|correio eletronico|computacao na nuvem|cloud computing|arquivos, pastas e programas|seguranca da informacao|virus, worms|antivirus|firewall|procedimentos de backup|cloud storage)\b/i },
+  { subject: "Raciocínio Lógico", scope: "all", re: /\b(estruturas logicas|logica de argumentacao|logica sentencial|proposicoes simples e compostas|tabelas verdade|equivalencias|leis de de morgan|diagramas logicos|logica de primeira ordem|principios de contagem|operacoes com conjuntos|problemas aritmeticos, geometricos e matriciais)\b/i },
+  { subject: "Atualidades", scope: "policial", re: /\b(topicos relevantes e atuais|seguranca prisional nacional|somente para prova discursiva)\b/i },
+  { subject: "Direito Administrativo", scope: "all", re: /\b(estado, governo e administracao publica|direito administrativo\. objeto|ato administrativo|extincao do ato administrativo|cassacao, anulacao, revogacao e convalidacao|decadencia administrativa|agentes publicos.*cargo, emprego e funcao|poderes da administracao publica|hierarquico, disciplinar, regulamentar e de policia|regime juridico-administrativo|responsabilidade civil do estado|servicos publicos.*concessao, permissao|organizacao administrativa.*autarquias, fundacoes|controle da administracao publica|improbidade administrativa|8[\s.]*429\/1992|9[\s.]*784\/1999)\b/i },
+  { subject: "Direito Constitucional", scope: "all", re: /\b(constituicao da republica federativa do brasil de 1988|aplicabilidade das normas constitucionais|eficacia plena, contida e limitada|direitos e garantias fundamentais|direitos e deveres individuais e coletivos|organizacao politico-administrativa do estado|poder executivo.*presidente da republica|poder legislativo.*processo legislativo|poder judiciario.*conselho nacional de justica|funcoes essenciais a justica)\b/i },
+  { subject: "Direito Processual Penal", scope: "all", re: /\b(disposicoes preliminares do codigo de processo penal|inquerito policial|acao penal|9[\s.]*296\/1996|interceptacao telefonica|juiz, ministerio publico, acusado, defensor|prisao, liberdade provisoria e fianca|crimes de responsabilidade dos funcionarios publicos|habeas corpus e seu processo|aplicaveis ao direito processual penal)\b/i },
+  { subject: "Direito Penal", scope: "all", re: /\b(aplicacao da lei penal|lei penal no tempo e no espaco|territorialidade e extraterritorialidade|fato tipico e seus elementos|crime consumado e tentado|ilicitude e causas de exclusao|culpabilidade|imputabilidade penal|concurso de pessoas|crimes contra a pessoa|crimes contra o patrimonio|crimes contra a fe publica|crimes contra a administracao publica|8[\s.]*072\/1990|delitos hediondos|aplicaveis ao direito penal)\b/i },
+  { subject: "Direitos Humanos e Participação Social", scope: "policial", re: /\b(declaracao universal dos direitos humanos|regras minimas da onu|tratamento de pessoas presas|programa nacional de direitos humanos|7[\s.]*037\/2009|conselhos da comunidade|conselhos penitenciarios|arts\. 62 a 64 da lei de execucao penal)\b/i },
+  { subject: "Legislação Especial", scope: "policial", re: /\b(12[\s.]*850\/2013|organizacoes criminosas|9[\s.]*613\/1998|lavagem de dinheiro|9[\s.]*455\/1997|antitortura|12[\s.]*846\/2013|anticorrupcao|13[\s.]*869\/2019|abuso de autoridade|10[\s.]*826\/2003|estatuto do desarmamento|11[\s.]*343\/2006|lei de drogas|13[\s.]*964\/2019|lei de execucao penal|sistema penitenciario federal|11[\s.]*671\/2008|atencao integral a saude das pessoas privadas de liberdade|plano estrategico de educacao no ambito do sistema prisional|atencao as mulheres em situacao de privacao de liberdade)\b/i },
+  { subject: "Direito Militar", scope: "pe", re: /\b(estatuto dos policiais militares|codigo disciplinar dos militares|penal militar|processual penal militar|sunor|lei\s*6[\s.]*783|lei\s*11[\s.]*817)\b/i },
+  { subject: "História de Pernambuco", scope: "pe", re: /\b(insurreicao pernambucana|revolucao pernambucana|confederacao do equador|revolucao praieira|capitania de pernambuco|guerra dos mascates)\b/i },
+  { subject: "Conhecimentos Bancários", scope: "bancario", re: /\b(sistema financeiro nacional|banco central|conselho monet[aá]rio nacional|opera[cç][oõ]es de cr[eé]dito|cr[eé]dito rural|pronaf|fne|bndes|finame|fat|microfinan[cç]as|conta corrente|cdb|rdb|fundos de investimentos|caderneta de poupan[cç]a|t[ií]tulos de capitaliza[cç][aã]o|previd[eê]ncia privada|spb|garantias do sfn|fian[cç]a e aval|aliena[cç][aã]o fiduci[aá]ria|t[ií]tulos de cr[eé]dito|nota promiss[oó]ria|duplicata|cheque)\b/i },
+  { subject: "Legislação Bancária", scope: "bancario", re: /\b(banco do nordeste|c[oó]digo de conduta [eé]tica|responsabilidade socioambiental|estrat[eé]gia asg|lgpd|13[\s.]*709|12[\s.]*846|decreto n[ºo°]?\s*11[\s.]*129|seguran[cç]a cibern[eé]tica|resolu[cç][aã]o cmn|4[\s.]*893)\b/i },
+  { subject: "Atualidades do Mercado Financeiro", scope: "bancario", re: /\b(era digital|internet banking|mobile banking|open banking|open finance|fintechs|big techs|shadow banking|criptomoedas|arranjos de pagamento|pix|transforma[cç][aã]o digital)\b/i },
+  { subject: "Matemática Financeira", scope: "bancario", re: /\b(juros simples|juros compostos|capitaliza[cç][aã]o|descontos?|taxas? de juros|nominal, efetiva|sistemas de amortiza[cç][aã]o|sac e price|custo real efetivo|taxas? de retorno)\b/i },
+  { subject: "Geografia de Pernambuco", scope: "pe", re: /\b(mesorregioes de pernambuco|bacias hidrograficas de pernambuco|relevo de pernambuco|agreste e sertao pernambucano)\b/i },
 ];
 
-export function inferDisciplineFromTopicsBlock(topicsText: string): string {
+/** Só aplica regras do escopo do concurso ("all" vale para todos). Sem escopo detectado, só as gerais. */
+export function inferDisciplineFromTopicsBlock(topicsText: string, scopes: ReadonlySet<string> = new Set()): string {
   const norm = normalizeSearch(topicsText);
   let bestSubject = "";
   let bestHits = 0;
   for (const rule of TOPIC_DISCIPLINE_RULES) {
+    if (rule.scope !== "all" && !scopes.has(rule.scope)) continue;
     const matches = norm.match(new RegExp(rule.re.source, "gi"));
     const count = matches ? matches.length : 0;
     if (count > bestHits) {
@@ -327,8 +401,9 @@ export function inferDisciplineFromTopicsBlock(topicsText: string): string {
 }
 
 function isSubjectHeaderLine(line: string, nextLine: string, campaignName = "", docTitle = ""): boolean {
-  const s = line.replace(/^\s*(?:disciplina|mat[eé]ria)\s*:\s*/i, "").trim();
+  const s = normalizeSubjectHeader(line);
   if (s.length < 4 || s.length > 88) return false;
+  if (/\d+\s+aulas?\b/i.test(s)) return false;
   if (/^\d+\s+[a-záéíóúâêôãõç]/.test(s)) return false;
   if (/[.;]$/.test(s)) return false;
   if (isGenericSubjectName(s, campaignName, docTitle)) return false;
@@ -350,49 +425,154 @@ function isSubjectHeaderLine(line: string, nextLine: string, campaignName = "", 
 export type MergedTopic = {
   subject: string; unit: string; topic: string; edital_order: number; subject_order: number; learning_order: number;
   difficulty: string; prerequisite_topic: string; pedagogical_reason: string;
+  /** 0 = tópico, 1 = subtópico, 2 = assunto. */
+  level: number;
+  /** Título do pai imediato (vazio no nível 0). O caminho completo fica em `unit`, separado por " › ". */
+  parent_topic: string;
 };
+
+const SMALL_WORDS = new Set(["de", "da", "do", "das", "dos", "e", "em", "no", "na", "nos", "nas", "a", "o", "ao", "para", "com"]);
+
+/** "LÍNGUA PORTUGUESA" -> "Língua Portuguesa"; nomes já em caixa mista ficam como estão. */
+export function prettySubject(value: string): string {
+  const t = String(value ?? "").replace(/\s+/g, " ").trim();
+  if (/^portugu[eê]s$/i.test(t)) return "Língua Portuguesa";
+  const letters = t.replace(/[^A-Za-zÀ-ÿ]/g, "");
+  const upper = t.replace(/[^A-ZÀ-Ý]/g, "");
+  if (letters.length < 4 || upper.length / letters.length < 0.8) return t;
+  return t.toLocaleLowerCase("pt-BR").split(" ")
+    .map((w, i) => (i > 0 && SMALL_WORDS.has(w) ? w : w.charAt(0).toLocaleUpperCase("pt-BR") + w.slice(1)))
+    .join(" ");
+}
+
+/** Tira prefixos/sufixos que não fazem parte do nome da disciplina: "ASSUNTOS DO EDITAL –", "– BNB – 2024", aspas, "PURO". */
+export function normalizeSubjectHeader(raw: string): string {
+  return String(raw ?? "")
+    .replace(/^\s*(?:disciplina|mat[eé]ria)\s*:\s*/i, "")
+    .replace(/[“”"']/g, "")
+    .replace(/^\s*assuntos?\s+(?:do\s+)?edital\s*[-–—:]\s*/i, "")
+    .replace(/\s*[-–—]\s*(?:[A-Za-zÀ-ÿ.]{2,15}\s*[-–—]\s*)?(?:19|20)\d{2}\s*$/, "")
+    .replace(/\s+(?:puro|pura)\s*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// Sub-cabeçalhos que pertencem a uma disciplina maior: viram "unit", não uma matéria nova.
+const SUBJECT_SUBHEADERS: Array<{ re: RegExp; subject: string }> = [
+  { re: /^legisla[cç][aã]o\s+pr[oó]pria\b/i, subject: "Legislação Bancária" },
+  { re: /^legisla[cç][aã]o\s+banc[aá]ria\s+geral\b/i, subject: "Legislação Bancária" },
+];
+
+/** Escopos do concurso (bancario, policial, pe). As regras específicas só valem dentro do escopo detectado. */
+export function detectContestScopes(...texts: string[]): Set<string> {
+  const hay = normalizeSearch(texts.join(" \n "));
+  const scopes = new Set<string>();
+  if (/\b(banco|bancari[oa]s?|bnb|caixa economica|cesgranrio|sistema financeiro)\b/.test(hay)) scopes.add("bancario");
+  if (/\b(policia|pmpe|pm\s*-?\s*pe|soldado|bombeiros?|penitenciari[oa]|policial penal|prf|guarda municipal)\b/.test(hay)) scopes.add("policial");
+  if (/\b(pernambuc\w*|pmpe|pm\s*-?\s*pe|pp\s*-?\s*pe|pc\s*-?\s*pe)\b/.test(hay)) scopes.add("pe");
+  return scopes;
+}
+
+const fragmentMin = 14;
+
+function mergeFragments(parts: string[]): string[] {
+  const out: string[] = [];
+  for (const part of parts) {
+    if (out.length && part.length < fragmentMin) out[out.length - 1] = `${out[out.length - 1]}; ${part}`;
+    else out.push(part);
+  }
+  return out;
+}
+
+export type DecomposedItem = { title: string; children: string[] };
+
+/**
+ * Desdobra um item longo do edital: "Título: assunto; assunto; assunto" vira título + assuntos.
+ * Seções novas começam em "Outro Título:" depois de "." ou ";". Itens curtos passam intactos.
+ */
+export function decomposeSyllabusItem(text: string): DecomposedItem[] {
+  const t = sanitizeWatermarkText(text).replace(/\s+/g, " ").trim();
+  if (t.length <= 180) return [{ title: t, children: [] }];
+  const sections = t
+    .split(/(?<=[.;])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ][^:;.]{3,60}:\s)/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const out: DecomposedItem[] = [];
+  for (const sec of (sections.length ? sections : [t])) {
+    const colon = sec.indexOf(":");
+    const hasPrefix = colon > 3 && colon <= 90 && !/^\d/.test(sec);
+    const title = hasPrefix ? sec.slice(0, colon).trim() : "";
+    const body = hasPrefix ? sec.slice(colon + 1).trim() : sec;
+    const parts = mergeFragments(body.split(/\s*;\s+/).map((c) => c.trim().replace(/[;]+$/, "").trim()).filter(Boolean));
+    if (hasPrefix && parts.length >= 2) out.push({ title, children: parts });
+    else if (!hasPrefix && parts.length >= 3) for (const p of parts) out.push({ title: p, children: [] });
+    else out.push({ title: sec.replace(/[;]+$/, "").trim(), children: [] });
+  }
+  return out;
+}
+
+const shortTitle = (value: string) => {
+  const t = String(value ?? "").replace(/^\d+\.\s*/, "").replace(/[.;\s]+$/, "").trim();
+  return t.length > 110 ? `${t.slice(0, 107)}…` : t;
+};
+
+/** Texto que parece cortado ou fora do lugar: começa em minúscula, termina em conectivo ou é gigante. */
+export function isSuspiciousTopicText(topic: string): boolean {
+  const body = String(topic ?? "").replace(/^\d+\.\s*/, "").trim();
+  if (!body) return true;
+  return /^[a-zà-ÿ]/.test(body) || /(?:\s(?:e|de|do|da|dos|das|ou|que|em|a)|,)$/i.test(body) || body.length > 300;
+}
 
 /**
  * Extrator determinístico para editais verticalizados ou quadros numerados de conteúdo programático.
  * Garante que todas as disciplinas e tópicos numerados sejam extraídos mesmo sem depender da IA.
  */
 export function extractStructuredEditalTopics(
-  pages: EditalPage[],
-  options: { title?: string; campaignName?: string } = {},
+  inputPages: EditalPage[],
+  options: { title?: string; campaignName?: string; scopes?: ReadonlySet<string> } = {},
 ): { isVerticalized: boolean; subjectCount: number; topics: MergedTopic[]; meta: any } {
   const campaignName = options.campaignName ?? "";
   const docTitle = options.title ?? "";
+  const pages = scrubEditalPages(inputPages);
+  const scopes = options.scopes ?? detectContestScopes(campaignName, docTitle, pages.slice(0, 2).map((p) => p.text).join("\n").slice(0, 3000));
   const fullRawText = pages.map((p) => p.text).join("\n");
-  const isVerticalizedHint = /verticalizado|ciclo\s*\d+|leitura\s*-\s*letra\s+da\s+lei|acertos\s*\(\%\)/i.test(`${docTitle}\n${fullRawText.slice(0, 4000)}`);
+  const isVerticalizedHint = /verticalizado|leitura\s*-\s*letra\s+da\s+lei|acertos\s*\(\%\)/i.test(`${docTitle}\n${fullRawText.slice(0, 4000)}`);
 
   const allLines: string[] = [];
   for (const p of pages) {
     allLines.push(...cleanEditalPageLines(p.text));
   }
 
-  const rawExtracted: Array<{ subject: string; topic: string }> = [];
-  const perSubjectDisplayCount = new Map<string, number>();
+  type RawItem = { subject: string; unitBase: string; code: string; level: number; section: string; topic: string };
+  const rawExtracted: RawItem[] = [];
   let currentSubject = "";
+  let currentUnit = "";
   let currentTableNum = 0;
   let currentTopicParts: string[] = [];
+  let pendingCode = "";
 
   const flushTopic = () => {
+    const code = pendingCode;
+    pendingCode = "";
     if (!currentSubject || !currentTopicParts.length) return;
     const rawBody = sanitizeWatermarkText(currentTopicParts.join(" ").replace(/\s+/g, " ").replace(/-\s+/g, "-").trim());
     currentTopicParts = [];
     if (rawBody.length < 3) return;
     const subKey = normalizeSearch(currentSubject);
     if (ADMIN_ONLY.test(normalizeSearch(rawBody)) || normalizeSearch(rawBody) === subKey) return;
-    const pieces = splitNumberedTopicBlock(rawBody).flatMap((p) => splitCompoundSyllabusBlock(p));
-    for (const piece of pieces) {
+    const baseLevel = Math.min(2, (code ? code.split(".").length : 1) - 1);
+    for (const piece of splitNumberedTopicBlock(rawBody)) {
       const stripped = piece.replace(/^\d{1,2}\s*(?:[.\-)]\s*|\s+)/, "").trim();
       if (stripped.length < 2) continue;
-      const nextCount = (perSubjectDisplayCount.get(subKey) ?? 0) + 1;
-      perSubjectDisplayCount.set(subKey, nextCount);
-      rawExtracted.push({
-        subject: currentSubject,
-        topic: `${nextCount}. ${stripped}`,
-      });
+      for (const sec of decomposeSyllabusItem(stripped)) {
+        if (sec.children.length) {
+          for (const child of sec.children) {
+            rawExtracted.push({ subject: currentSubject, unitBase: currentUnit, code, level: Math.min(2, baseLevel + 1), section: sec.title, topic: `${sec.title}: ${child}` });
+          }
+        } else {
+          rawExtracted.push({ subject: currentSubject, unitBase: currentUnit, code, level: baseLevel, section: "", topic: sec.title });
+        }
+      }
     }
   };
 
@@ -401,12 +581,13 @@ export function extractStructuredEditalTopics(
     const nextLine = allLines[i + 1] ?? "";
     if (isSubjectHeaderLine(line, nextLine, campaignName, docTitle)) {
       flushTopic();
-      currentSubject = line
-        .replace(/^\s*(?:disciplina|mat[eé]ria)\s*:\s*/i, "")
+      const headerName = normalizeSubjectHeader(line)
         .replace(/^(?:[ivxlcdm\d]{1,4}\s*[.\-–—)]\s*)/i, "")
         .replace(/\s*:\s*$/, "")
-        .replace(/\s+/g, " ")
         .trim();
+      const alias = SUBJECT_SUBHEADERS.find((r) => r.re.test(headerName));
+      currentSubject = alias ? alias.subject : prettySubject(headerName);
+      currentUnit = alias ? prettySubject(headerName) : "";
       currentTableNum = 0;
       continue;
     }
@@ -422,15 +603,16 @@ export function extractStructuredEditalTopics(
         flushTopic();
         if (isResetToOne) {
           const lookahead = allLines.slice(i + 1, i + 8).join(" ");
-          const inf = inferDisciplineFromTopicsBlock(lookahead);
+          const inf = inferDisciplineFromTopicsBlock(lookahead, scopes);
           if (inf && normalizeSearch(inf) !== normalizeSearch(currentSubject)) currentSubject = inf;
         }
         currentTableNum = n;
+        pendingCode = String(n);
         continue;
       }
     }
 
-    if (/^RELA[CÇ][AÃ]O\s+(?:COM\s+AS\s+|DE\s+)?AULAS\b/i.test(line)) { flushTopic(); break; }
+    if (/^RELA[CÇ][AÃ]O\s+(?:(?:COM|DE)\s+(?:AS\s+)?)?AULAS\b/i.test(line)) { flushTopic(); break; }
     const inlineNum = line.match(/^(?:T[OÓ]PICO\s+)?0?(\d{1,3})(?:\.(\d{1,2})(?:\.(\d{1,2}))?)?(?:\s*[.\-–—)]\s*|\s+)([A-ZÀ-Ýa-zà-ÿ].*)$/i);
     if (inlineNum) {
       const n = Number(inlineNum[1]);
@@ -446,10 +628,11 @@ export function extractStructuredEditalTopics(
           flushTopic();
           if (isResetToOne) {
             const lookahead = [rest, ...allLines.slice(i + 1, i + 7)].join(" ");
-            const inf = inferDisciplineFromTopicsBlock(lookahead);
+            const inf = inferDisciplineFromTopicsBlock(lookahead, scopes);
             if (inf && normalizeSearch(inf) !== normalizeSearch(currentSubject)) currentSubject = inf;
           }
           currentTableNum = n;
+          pendingCode = [n, subN, subSubN].filter((v) => v !== null).join(".");
           currentTopicParts.push(rest);
           continue;
         }
@@ -466,47 +649,75 @@ export function extractStructuredEditalTopics(
   }
   flushTopic();
 
+  // Títulos por código (2, 2.8, 2.8.1...) para montar o caminho hierárquico de cada item.
+  const titleByCode = new Map<string, string>();
+  for (const it of rawExtracted) {
+    if (!it.code || it.section) continue;
+    const k = `${normalizeSearch(it.subject)}|${it.code}`;
+    if (!titleByCode.has(k)) titleByCode.set(k, it.topic);
+  }
+
   const subjectDisplay = new Map<string, string>();
   const subjectOrder = new Map<string, number>();
-  const bySubject = new Map<string, Array<{ subject: string; topic: string; subjectKey: string }>>();
+  const perSubjectDisplayCount = new Map<string, number>();
+  const bySubject = new Map<string, Array<MergedTopic>>();
   const seen = new Set<string>();
 
   for (const item of rawExtracted) {
     const subjectKey = normalizeSearch(item.subject);
     if (!subjectDisplay.has(subjectKey)) subjectDisplay.set(subjectKey, item.subject);
     if (!subjectOrder.has(subjectKey)) subjectOrder.set(subjectKey, subjectOrder.size);
-    const topicBodyKey = normalizeSearch(item.topic.replace(/^\d+\.\s*/, ""));
-    const dedupKey = `${subjectKey}\u0000${topicBodyKey}`;
+    const dedupKey = `${subjectKey}\u0000${normalizeSearch(item.topic)}`;
     if (seen.has(dedupKey)) continue;
     seen.add(dedupKey);
+
+    const chain: string[] = [];
+    let c = item.code;
+    while (c.includes(".")) {
+      c = c.slice(0, c.lastIndexOf("."));
+      const t = titleByCode.get(`${subjectKey}|${c}`);
+      if (t) chain.unshift(shortTitle(t));
+    }
+    const path = [item.unitBase, ...chain, item.section ? shortTitle(item.section) : ""].filter(Boolean);
+    const nextCount = (perSubjectDisplayCount.get(subjectKey) ?? 0) + 1;
+    perSubjectDisplayCount.set(subjectKey, nextCount);
     const list = bySubject.get(subjectKey) ?? [];
-    list.push({ subject: subjectDisplay.get(subjectKey)!, topic: item.topic, subjectKey });
+    list.push({
+      subject: subjectDisplay.get(subjectKey)!,
+      unit: path.join(" › ").slice(0, 300),
+      topic: `${nextCount}. ${item.topic}`.slice(0, 700),
+      edital_order: 0, subject_order: subjectOrder.get(subjectKey) ?? 0, learning_order: 0,
+      difficulty: "basic", prerequisite_topic: "", pedagogical_reason: "",
+      level: item.level,
+      parent_topic: item.section ? shortTitle(item.section) : (chain.length ? chain[chain.length - 1] : ""),
+    });
     bySubject.set(subjectKey, list);
   }
 
   const topics: MergedTopic[] = [];
   let globalIdx = 0;
-  for (const [subjectKey, list] of bySubject.entries()) {
-    const sOrder = subjectOrder.get(subjectKey) ?? 0;
+  for (const [, list] of bySubject.entries()) {
     list.forEach((entry, lIdx) => {
       const ratio = list.length > 1 ? lIdx / (list.length - 1) : 0;
-      const difficulty = ratio < 0.4 ? "basic" : ratio < 0.8 ? "intermediate" : "advanced";
       topics.push({
-        subject: entry.subject,
-        unit: "",
-        topic: entry.topic.slice(0, 700),
+        ...entry,
         edital_order: globalIdx++,
-        subject_order: sOrder,
         learning_order: lIdx,
-        difficulty,
+        difficulty: ratio < 0.4 ? "basic" : ratio < 0.8 ? "intermediate" : "advanced",
         prerequisite_topic: lIdx > 0 ? list[lIdx - 1].topic.slice(0, 700) : "",
         pedagogical_reason: lIdx === 0 ? "Tópico base inicial da disciplina no edital." : "Sequência progressiva direta do edital verticalizado.",
       });
     });
   }
 
+  const suspicious = topics.filter((t) => isSuspiciousTopicText(t.topic)).length;
+  const warnings: string[] = [];
+  if (isVerticalizedHint) warnings.push("Edital verticalizado aceito como base do mapa. Confira os tópicos com o edital oficial quando ele estiver disponível.");
+  if (suspicious > 0) warnings.push(`${suspicious} tópico(s) parecem cortados ou fora do lugar (começam em minúscula, terminam em conectivo ou são muito longos). Revise o mapa.`);
+
   return {
-    isVerticalized: isVerticalizedHint || (bySubject.size >= 3 && topics.length >= 12),
+    // Só o próprio documento diz se é verticalizado; contar disciplinas não prova isso.
+    isVerticalized: isVerticalizedHint,
     subjectCount: bySubject.size,
     topics,
     meta: {
@@ -516,17 +727,16 @@ export function extractStructuredEditalTopics(
         : "Conteúdo programático estruturado identificado.",
       detected_scope: campaignName || docTitle || "Edital",
       confidence: bySubject.size >= 3 ? 0.96 : 0.88,
-      warnings: isVerticalizedHint
-        ? ["Edital verticalizado aceito como base do mapa. Confira os tópicos com o edital oficial quando ele estiver disponível."]
-        : [],
+      warnings,
     },
   };
 }
 
 /** Junta os resultados dos trechos, remove duplicatas, desdobra disciplinas agrupadas sob rótulo genérico e recalcula as ordens globais. */
-export function mergeChunkResults(results: ChunkResult[], maxTopics = 4000, context: { campaignName?: string; docTitle?: string } = {}) {
+export function mergeChunkResults(results: ChunkResult[], maxTopics = 4000, context: { campaignName?: string; docTitle?: string; scopes?: ReadonlySet<string> } = {}) {
   const campaignName = context.campaignName ?? "";
   const docTitle = context.docTitle ?? "";
+  const scopes = context.scopes ?? detectContestScopes(campaignName, docTitle);
   const subjectDisplay = new Map<string, string>();
   const seen = new Set<string>();
   const raw: Array<MergedTopic & { chunk: number; modelOrder: number; seq: number; subjectKey: string }> = [];
@@ -602,11 +812,11 @@ export function mergeChunkResults(results: ChunkResult[], maxTopics = 4000, cont
     }
     if (currentBlock.length) blocks.push(currentBlock);
     for (const b of blocks) {
-      const perItem = b.map((idx) => ({ idx, s: inferDisciplineFromTopicsBlock(flatExpanded[idx].piece) }));
+      const perItem = b.map((idx) => ({ idx, s: inferDisciplineFromTopicsBlock(flatExpanded[idx].piece, scopes) }));
       const distinctInBlock = new Set(perItem.map((x) => x.s).filter(Boolean));
       if (blocks.length >= 2 && distinctInBlock.size <= 1) {
         const combinedText = b.map((idx) => flatExpanded[idx].piece).join(" \n ");
-        const bSubj = inferDisciplineFromTopicsBlock(combinedText);
+        const bSubj = inferDisciplineFromTopicsBlock(combinedText, scopes);
         if (bSubj) {
           for (const idx of b) inferredBlockSubjects.set(idx, bSubj);
         }
@@ -639,7 +849,7 @@ export function mergeChunkResults(results: ChunkResult[], maxTopics = 4000, cont
         subject = prefixMatch[1].trim();
         rawTopic = prefixMatch[2].trim();
       } else {
-        const inferredSingle = inferDisciplineFromTopicsBlock(rawTopic);
+        const inferredSingle = inferDisciplineFromTopicsBlock(rawTopic, scopes);
         if (inferredSingle) subject = inferredSingle;
         else if (isGenericSubjectName(subject, campaignName, docTitle) && lastValidSubject) subject = lastValidSubject;
       }
@@ -664,6 +874,7 @@ export function mergeChunkResults(results: ChunkResult[], maxTopics = 4000, cont
     const difficulty = ["basic", "intermediate", "advanced"].includes(String(item?.difficulty)) ? String(item.difficulty) : "basic";
     raw.push({
       subject: finalSubject, unit, topic, edital_order: 0, subject_order: 0, learning_order: 0,
+      level: Math.max(0, Math.min(2, Math.trunc(Number(item?.level)) || 0)), parent_topic: String(item?.parent_topic ?? "").replace(/\s+/g, " ").trim().slice(0, 300),
       difficulty, prerequisite_topic: String(item?.prerequisite_topic ?? "").replace(/\s+/g, " ").trim(),
       pedagogical_reason: String(item?.pedagogical_reason ?? "").trim().slice(0, 500),
       chunk: index, modelOrder: Math.max(0, Number(item?.learning_order) || 0), seq: seq++, subjectKey,
@@ -684,7 +895,7 @@ export function mergeChunkResults(results: ChunkResult[], maxTopics = 4000, cont
   }
   const topics: MergedTopic[] = limited.map((t, i) => ({
     subject: t.subject, unit: t.unit, topic: t.topic, edital_order: i, subject_order: subjectOrder.get(t.subjectKey) ?? 0,
-    learning_order: t.learning_order, difficulty: t.difficulty, prerequisite_topic: t.prerequisite_topic, pedagogical_reason: t.pedagogical_reason,
+    learning_order: t.learning_order, level: t.level, parent_topic: t.parent_topic, difficulty: t.difficulty, prerequisite_topic: t.prerequisite_topic, pedagogical_reason: t.pedagogical_reason,
   }));
 
   const officialKinds = ["edital_oficial", "edital_verticalizado", "edital_concurso"];
@@ -717,7 +928,7 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 3400
     clearTimeout(timer);
   }
 }
-const PUBLISHABLE_KEY = "sb_publishable_IcHLyErTCzshPU3JHRccVg_jLKY_yxw";
+const PUBLISHABLE_KEY = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || "sb_publishable_IcHLyErTCzshPU3JHRccVg_jLKY_yxw";
 const FALLBACK_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
 const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
 const FALLBACK_STATUS = new Set([400, 404]);
@@ -729,7 +940,8 @@ async function availableGeminiModels(geminiKey: string): Promise<string[]> {
   const discovery = (async () => {
     const configured = String(Deno.env.get("GEMINI_MODEL") ?? "").replace(/^models\//, "").trim();
     try {
-      const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000", { headers: { "x-goog-api-key": geminiKey } });
+      const response = await fetchWithTimeout("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000", { headers: { "x-goog-api-key": geminiKey } }, 10000);
+      if (!response) throw new Error("Tempo esgotado ao listar os modelos Gemini.");
       const data = await response.json().catch(() => ({}));
       const blocked = /(embedding|imagen|veo|tts|audio|live|robotics|computer-use|gemma|learnlm|aqa)/i;
       const names = Array.isArray(data?.models)
@@ -938,9 +1150,9 @@ async function reserveUsage(userId: string, campaignId: string, dailyLimit = 10)
   return result.ok ? await result.json() : { allowed: false, reason: "USAGE_GUARD_UNAVAILABLE" };
 }
 
-async function finishUsage(eventId: number | undefined, status: "success" | "error", errorCode?: string, model = "gemini-2.5-flash") {
+async function finishUsage(eventId: number | undefined, status: "success" | "error", errorCode?: string, model = "gemini-2.5-flash", provider = "gemini") {
   if (!eventId) return;
-  await fetch(`${SUPABASE_URL}/rest/v1/ai_usage_events?id=eq.${eventId}`, { method: "PATCH", headers: { Authorization: `Bearer ${SERVICE_ROLE_KEY}`, apikey: SERVICE_ROLE_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ status, provider: "gemini", model, error_code: errorCode || null }) }).catch(() => undefined);
+  await fetch(`${SUPABASE_URL}/rest/v1/ai_usage_events?id=eq.${eventId}`, { method: "PATCH", headers: { Authorization: `Bearer ${SERVICE_ROLE_KEY}`, apikey: SERVICE_ROLE_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ status, provider, model, error_code: errorCode || null }) }).catch(() => undefined);
 }
 
 function extractSecretString(raw: unknown): string {
@@ -1007,8 +1219,12 @@ Deno.serve(async (request) => {
     }
     const campaignName = String(payload?.campaign_name ?? campaigns[0]?.name ?? "").trim();
     const editalLoad = await loadEditalPages(storagePath, payload);
-    const editalPages = editalLoad.pages;
-    const structured = extractStructuredEditalTopics(editalPages, { title, campaignName });
+    const editalPages = scrubEditalPages(editalLoad.pages);
+    const contestName = String(payload?.concurso ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+    const roleName = String(payload?.cargo ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+    const boardName = String(payload?.banca ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+    const scopes = detectContestScopes(campaignName, title, contestName, roleName, boardName, editalPages.slice(0, 2).map((p) => p.text).join("\n").slice(0, 3000));
+    const structured = extractStructuredEditalTopics(editalPages, { title, campaignName, scopes });
     let bytes: Uint8Array | null = null;
     const ensurePdfBytes = async (): Promise<Uint8Array | Response> => {
       if (bytes) return bytes;
@@ -1031,14 +1247,17 @@ Deno.serve(async (request) => {
     const promptText = `Você é um analista de editais de concursos públicos brasileiros. Analise exclusivamente o PDF anexado e extraia o conteúdo programático que realmente gera matérias de estudo e missões.
 
 Portal do estudante: ${campaignName || "não informado"}
+Concurso: ${contestName || "não informado"}
+Cargo: ${roleName || "não informado"}
+Banca: ${boardName || "não informado"}
 Nome do arquivo: ${title}
 
 REGRAS OBRIGATÓRIAS:
 1. Localize primeiro as seções intituladas Conteúdo Programático, Conhecimentos Gerais, Conhecimentos Específicos, Objetos de Avaliação ou equivalentes.
-2. Se o PDF possuir vários cargos, use somente o cargo que corresponda ao nome do portal ou do arquivo. Se não for possível identificar com segurança, registre um aviso em meta.warnings; não misture silenciosamente cargos diferentes.
+2. Se o PDF possuir vários cargos, use somente o cargo informado em "Cargo" acima (se estiver "não informado", use o que corresponda ao nome do portal ou do arquivo). Se não for possível identificar com segurança, registre um aviso em meta.warnings; não misture silenciosamente cargos diferentes.
 3. ATENÇÃO CRÍTICA SOBRE DISCIPLINAS (subject): subject DEVE ser o nome individual de cada matéria/disciplina (ex.: "Língua Portuguesa", "Raciocínio Lógico-Matemático", "Informática", "História de Pernambuco", "Direito Constitucional", "Direito Administrativo", "Direito Penal", "Direito Processual Penal", "Legislação Extravagante"). NUNCA agrupe várias disciplinas sob um único subject genérico como "Conhecimentos Gerais", "Conhecimentos Básicos", "Conhecimentos Específicos", "Conteúdo Programático", "Edital" ou o nome do cargo. Cada disciplina do edital precisa ter seu próprio subject separado.
 4. unit representa apenas bloco intermediário dentro daquela disciplina quando existir. Se o edital tiver "Conhecimentos Gerais > Língua Portuguesa", o subject é "Língua Portuguesa" (e NÃO "Conhecimentos Gerais").
-5. topic deve ser um item de estudo ATÔMICO e estudável em 1 sessão (máximo ~140 caracteres sempre que possível). NUNCA junte dois assuntos grandes no mesmo tópico (ex.: não cole "Direitos Sociais" com "Organização do Estado" nem corte frases no meio). Quando o edital usar numeração hierárquica (ex.: TÓPICO 05 e TÓPICO 05.1, 05.2), coloque o título pai em "unit" e cada subtópico em seu próprio "topic". Se uma linha de curso começar com "RELAÇÃO COM AULAS", ignore-a para não duplicar tópicos.
+5. topic deve ser um item de estudo ATÔMICO e estudável em 1 sessão (máximo ~140 caracteres sempre que possível). NUNCA junte dois assuntos grandes no mesmo tópico (ex.: não cole "Direitos Sociais" com "Organização do Estado" nem corte frases no meio). Quando o edital usar numeração hierárquica (ex.: TÓPICO 05 e TÓPICO 05.1, 05.2), coloque o título pai em "unit" e cada subtópico em seu próprio "topic". Se uma linha de curso começar com "RELAÇÃO COM AULAS", ignore-a para não duplicar tópicos. Use "level" 0 para tópico, 1 para subtópico e 2 para assunto, e "parent_topic" com o título do pai imediato (vazio no nível 0). Nunca crie um tópico acima de ~220 caracteres: desdobre listas separadas por ";" em subtópicos.
 6. Não transforme título de disciplina em tópico e NUNCA crie tópicos ou missões com palavras de nível de incidência ("ALTA", "MÉDIA", "BAIXA", "INCIDÊNCIA ALTA", "CAI MUITO", etc.). Quando uma disciplina possuir um título de CONTEÚDO (bloco pai terminado em ":") seguido de subitens/assuntos (com marcadores • ou →), não crie uma missão vazia só com o título do conteúdo; coloque o nome do conteúdo em unit e forme topic como "Nome do Conteúdo — Assunto".
 7. Ignore inscrições, vagas, cotas, salários, datas, etapas, TAF, exames médicos, recursos, documentação e demais regras administrativas, salvo quando fizerem parte expressa de uma disciplina cobrada.
 8. Preserve em edital_order a ordem original, mas organize learning_order como um professor planejando um currículo: fundamentos e pré-requisitos antes de aplicações e conteúdos avançados. Dentro de cada disciplina, cada etapa deve preparar a próxima.
@@ -1055,7 +1274,7 @@ Retorne somente o JSON solicitado no formato {"meta":{"document_kind":"edital_of
       type: "OBJECT",
       properties: {
         meta: { type: "OBJECT", properties: { document_kind: { type: "STRING", enum: ["edital_oficial", "edital_verticalizado", "material_estudo", "outro"] }, classification_reason: { type: "STRING" }, detected_scope: { type: "STRING" }, confidence: { type: "NUMBER" }, warnings: { type: "ARRAY", items: { type: "STRING" } } }, required: ["document_kind", "classification_reason", "detected_scope", "confidence", "warnings"] },
-        topics: { type: "ARRAY", items: { type: "OBJECT", properties: { subject: { type: "STRING" }, unit: { type: "STRING" }, topic: { type: "STRING" }, subject_order: { type: "INTEGER" }, learning_order: { type: "INTEGER" }, difficulty: { type: "STRING", enum: ["basic", "intermediate", "advanced"] }, prerequisite_topic: { type: "STRING" }, pedagogical_reason: { type: "STRING" } }, required: ["subject", "topic", "subject_order", "learning_order", "difficulty", "prerequisite_topic", "pedagogical_reason"] } },
+        topics: { type: "ARRAY", items: { type: "OBJECT", properties: { subject: { type: "STRING" }, unit: { type: "STRING" }, topic: { type: "STRING" }, subject_order: { type: "INTEGER" }, learning_order: { type: "INTEGER" }, difficulty: { type: "STRING", enum: ["basic", "intermediate", "advanced"] }, prerequisite_topic: { type: "STRING" }, pedagogical_reason: { type: "STRING" }, level: { type: "INTEGER" }, parent_topic: { type: "STRING" } }, required: ["subject", "topic", "subject_order", "learning_order", "difficulty", "prerequisite_topic", "pedagogical_reason"] } },
       },
       required: ["meta", "topics"],
     };
@@ -1091,12 +1310,21 @@ ${chunk.text}`;
 
     const geminiChunkCaller = (key: string, models: string[]): ChunkCaller => async (prompt, timeoutMs) => {
       const started = Date.now();
+      let localStatus = lastStatus;
+      let localModel = selectedModel;
+      let localError = lastErrorMessage;
       for (let mIdx = 0; mIdx < Math.min(2, models.length); mIdx++) {
         for (const useSchema of [true, false]) {
           const left = timeoutMs - (Date.now() - started);
-          if (left < 8000) return null;
-          selectedModel = models[mIdx];
-          const resp = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(models[mIdx])}:generateContent`, {
+          if (left < 8000) {
+            lastStatus = localStatus;
+            selectedModel = localModel;
+            lastErrorMessage = localError;
+            return null;
+          }
+          const candidateModel = models[mIdx];
+          localModel = candidateModel;
+          const resp = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidateModel)}:generateContent`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-goog-api-key": key },
             body: JSON.stringify({
@@ -1104,10 +1332,10 @@ ${chunk.text}`;
               generationConfig: { temperature: 0.1, maxOutputTokens: 32768, responseMimeType: "application/json", ...(useSchema ? { responseSchema } : {}) },
             }),
           }, left);
-          if (!resp) { lastStatus = 504; continue; }
+          if (!resp) { localStatus = 504; continue; }
           if (!resp.ok) {
-            lastStatus = resp.status;
-            lastErrorMessage = `O Gemini não conseguiu analisar o edital (${resp.status}).`;
+            localStatus = resp.status;
+            localError = `O Gemini não conseguiu analisar o edital (${resp.status}).`;
             if (resp.status === 429 || resp.status === 503) await wait(2500);
             continue;
           }
@@ -1116,23 +1344,28 @@ ${chunk.text}`;
             const result = parseGeminiJsonText(data);
             if (result && Array.isArray(result.topics)) {
               if (data?.candidates?.[0]?.finishReason === "MAX_TOKENS") result._partial = true;
+              selectedModel = candidateModel;
               return result;
             }
           } catch { /* tenta a próxima variação */ }
         }
       }
+      lastStatus = localStatus;
+      selectedModel = localModel;
+      lastErrorMessage = localError;
       return null;
     };
 
     const buildChunkedParsed = (run: { results: Array<{ index: number; parsed: any }>; failed: number; notRun: number }) => {
       if (!run.results.length) return null;
-      const merged = mergeChunkResults(run.results, 4000, { campaignName, docTitle: title });
+      const merged = mergeChunkResults(run.results, 4000, { campaignName, docTitle: title, scopes });
       if (!merged.topics.length) return null;
       const missing = run.failed + run.notRun;
       const partialChunks = run.results.filter((r) => r.parsed?._partial).length;
       const warnings = [...merged.meta.warnings];
       if (editalLoad.truncatedPages) warnings.unshift(`O PDF tem ${editalLoad.pdfTotalPages || "mais"} páginas e só as primeiras ${editalPages.length} com texto foram lidas. O restante do edital não entrou no mapa.`);
       if (partialChunks > 0) warnings.unshift(`${partialChunks} trecho(s) tiveram a resposta da IA cortada; alguns tópicos podem estar ausentes.`);
+      if (skippedChunks > 0) warnings.unshift(`${skippedChunks} trecho(s) do edital ficaram de fora porque não pareciam conter conteúdo programático. Se faltar alguma disciplina no mapa, reprocesse ou envie o edital verticalizado.`);
       if (missing > 0) warnings.unshift(`Análise parcial: ${missing} de ${selectedChunks.length} trechos do edital não puderam ser lidos. Reprocesse o edital para completar o mapa.`);
       if (merged.truncatedByLimit) warnings.push("O edital tem mais tópicos do que o limite de 4000 do mapa; os últimos foram ignorados.");
       return {
@@ -1148,12 +1381,37 @@ ${chunk.text}`;
           chunks_not_run: run.notRun,
           chunks_partial: partialChunks,
           chunks_skipped: skippedChunks,
-          incomplete: missing > 0 || partialChunks > 0 || merged.truncatedByLimit || editalLoad.truncatedPages,
+          incomplete: missing > 0 || partialChunks > 0 || skippedChunks > 0 || merged.truncatedByLimit || editalLoad.truncatedPages,
         },
       };
     };
 
-    if (structured.isVerticalized && structured.subjectCount >= 3 && structured.topics.length >= 12) {
+    // Só pula a chamada de IA se a extração verticalizada passar por checagem de integridade.
+    // Se houver sinais de tabela quebrada (ex.: linha começando minúscula/preposição, bloco
+    // muito longo com numeração embutida ou disciplina colapsada), deixa a IA analisar.
+    const checkStructuredIntegrity = (s: typeof structured): boolean => {
+      if (!s.isVerticalized || s.subjectCount < 3 || s.topics.length < 12) return false;
+      const bySubject = new Map<string, number>();
+      let suspiciousCount = 0;
+      for (const item of s.topics) {
+        const subjKey = normalizeSearch(item.subject || "");
+        bySubject.set(subjKey, (bySubject.get(subjKey) ?? 0) + 1);
+        const t = String(item.topic || "").trim();
+        if (!t) { suspiciousCount++; continue; }
+        // Começa com letra minúscula ou pontuação (sinal típico de quebra de linha de tabela no pdf.js/pdftotext)
+        if (/^[a-zà-öø-ÿ,;:]/.test(t)) suspiciousCount++;
+        // Bloco longo contendo provável item seguinte grudado (" 2 ", " 3. ", etc.)
+        if (t.length > 260 && /\s\d{1,2}[.)]?\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ]/.test(t)) suspiciousCount++;
+      }
+      const counts = Array.from(bySubject.values());
+      const minPerSubject = counts.length ? Math.min(...counts) : 0;
+      // Disciplina colapsada em apenas 1 tópico ou 8% ou mais dos tópicos suspeitos -> usa IA
+      if (minPerSubject < 2) return false;
+      if (suspiciousCount > 0 && suspiciousCount / s.topics.length >= 0.08) return false;
+      return true;
+    };
+
+    if (checkStructuredIntegrity(structured)) {
       parsed = {
         meta: structured.meta,
         topics: structured.topics,
@@ -1404,7 +1662,7 @@ ${chunk.text}`;
       return reply(request, { error: `Este PDF não parece ser um edital oficial nem um edital verticalizado. ${meta.classification_reason} Exclua-o desta categoria e envie novamente como Material de estudo, Lei ou norma, Prova ou Simulado.`, code: "NOT_AN_EDITAL" }, 422);
     }
     if (meta.document_kind === "edital_verticalizado" && !meta.warnings.some((warning: string) => /verticalizado/i.test(warning))) meta.warnings.unshift("Edital verticalizado aceito como base do mapa. Confira os tópicos com o edital oficial quando ele estiver disponível.");
-    const normalizedMerged = mergeChunkResults([{ index: 0, parsed }], 4000, { campaignName, docTitle: title });
+    const normalizedMerged = mergeChunkResults([{ index: 0, parsed }], 4000, { campaignName, docTitle: title, scopes });
     let uniqueTopics = normalizedMerged.topics;
     const aiSubjectCount = new Set(uniqueTopics.map((t) => normalizeSearch(t.subject))).size;
     if (
@@ -1461,7 +1719,9 @@ ${chunk.text}`;
           : "Não foi possível confirmar a gravação do mapa. Recarregue o portal antes de tentar novamente; nenhuma substituição parcial é feita.";
       return reply(request, { error, retryable: !missingMigration, code, coverage, warnings: meta.warnings }, missingMigration || partial ? 503 : 502);
     }
-    await finishUsage(usage.event_id, "success", undefined, selectedModel);
+    // Sem chamada de IA não há custo: o evento é encerrado como não contabilizado, para não gastar a cota diária.
+    if (providerUsed === "structured-vertical") await finishUsage(usage.event_id, "error", "NO_AI_CALL_NOT_COUNTED", "none", providerUsed);
+    else await finishUsage(usage.event_id, "success", undefined, selectedModel, providerUsed);
     return reply(request, { topics: uniqueTopics, saved: savedTopics.length, provider: providerUsed, model: selectedModel, key_source: usedKeySource, meta, coverage });
   } catch (error) {
     console.error("edital-gemini", error);
