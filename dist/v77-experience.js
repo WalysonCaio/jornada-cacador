@@ -10073,22 +10073,63 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
   // 13. Central de Revisão Inteligente (Ciclo 1-7-30, Revisão Ativa por Questões, Resumo Inline e Raio-X de Véspera Imprimível)
   const HIGH_INCIDENCE_PATTERNS=/direitos e garantias|art\.?\s*5|art\.?\s*144|seguranca publica|inquerito policial|prisao|flagrante|crimes contra a administracao|crimes contra a pessoa|crimes contra o patrimonio|maria da penha|tortura|abuso de autoridade|estatuto do desarmamento|drogas|concordancia|regencia|crase|interpretacao|compreensao|pontuacao|proposicoes|tabela-verdade|porcentagem| atos administrativos|poderes administrativos|licitacoes/i;
 
+  let _jcIncidenceIndex = null;
+  let _jcIncidenceQLen = -1;
+  let _jcIncidenceLevelCache = new Map();
+  function _getIncidenceIndex(){
+    const list = ALL_QUESTIONS || [];
+    if (_jcIncidenceIndex && _jcIncidenceQLen === list.length) return _jcIncidenceIndex;
+    const bySubj = new Map();
+    for (let i = 0; i < list.length; i++) {
+      const qItem = list[i];
+      const sk = topicKey(qItem && qItem.subject);
+      if (!sk) continue;
+      let arr = bySubj.get(sk);
+      if (!arr) { arr = []; bySubj.set(sk, arr); }
+      arr.push(normalizeText((qItem && qItem.statement) || ''));
+    }
+    _jcIncidenceIndex = bySubj;
+    _jcIncidenceQLen = list.length;
+    _jcIncidenceLevelCache = new Map();
+    return bySubj;
+  }
   function topicIncidenceLevel(mission){
+    const mId = mission?.id || (mission?.subject + ':' + mission?.name);
+    const listLen = (ALL_QUESTIONS || []).length;
+    if (_jcIncidenceQLen === listLen && _jcIncidenceLevelCache.has(mId)) {
+      return _jcIncidenceLevelCache.get(mId);
+    }
     const text=`${mission?.subject||''} ${mission?.name||''}`;
-    if(HIGH_INCIDENCE_PATTERNS.test(normalizeText(text)))return 'high';
-    const relatedQ=(ALL_QUESTIONS||[]).filter(qItem=>topicKey(qItem.subject)===topicKey(mission?.subject)&&normalizeText(qItem.statement||'').includes(normalizeText(mission?.name||'').slice(0,18))).length;
-    if(relatedQ>=2)return 'high';
-    if(relatedQ===1||/direito|portugues|legislacao|penal|constitucional/i.test(normalizeText(mission?.subject||'')))return 'med';
-    return 'low';
+    const subjNorm = normalizeText(mission?.subject||'');
+    let lvl = 'low';
+    if (HIGH_INCIDENCE_PATTERNS.test(normalizeText(text))) {
+      lvl = 'high';
+    } else {
+      const sk = topicKey(mission?.subject);
+      const needle = normalizeText(mission?.name||'').slice(0,18);
+      const bucket = needle ? (_getIncidenceIndex().get(sk) || []) : [];
+      let relatedQ = 0;
+      for (let i = 0; i < bucket.length; i++) {
+        if (bucket[i].includes(needle)) {
+          relatedQ++;
+          if (relatedQ >= 2) break;
+        }
+      }
+      if (relatedQ >= 2) lvl = 'high';
+      else if (relatedQ === 1 || /direito|portugues|legislacao|penal|constitucional/i.test(subjNorm)) lvl = 'med';
+    }
+    if (_jcIncidenceQLen === listLen) _jcIncidenceLevelCache.set(mId, lvl);
+    return lvl;
   }
 
   function decorateEditalIncidenceBadges(){
     const missions=typeof missionPool==='function'?missionPool():[];
     if(!missions.length)return;
+    const missionMap=new Map(missions.map(item=>[String(item.id),item]));
     qa('#topicList .topic').forEach(row=>{
       if(row.querySelector('.incidenceBadge'))return;
       const chk=row.querySelector('input[data-topic],input[data-id]');
-      const m=missions.find(item=>String(item.id)===String(chk?.dataset?.topic||chk?.dataset?.id||''));
+      const m=missionMap.get(String(chk?.dataset?.topic||chk?.dataset?.id||''));
       if(!m)return;
       const lvl=topicIncidenceLevel(m);
       const titleEl=row.querySelector('b')||row.querySelector('span');
