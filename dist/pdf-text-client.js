@@ -1267,7 +1267,7 @@
       let completedChunks = 0;
       let partialResponse = false;
       for (let cIdx = 0; cIdx < chunks.length; cIdx++) {
-        const prompt = `Extraia TODAS as disciplinas e tópicos do conteúdo programático presentes neste trecho (${cIdx + 1}/${chunks.length}) do edital "${doc.title}". IMPORTANTE: o campo "subject" DEVE ser o nome individual de cada disciplina (ex.: "Língua Portuguesa", "Raciocínio Lógico", "Informática", "Direito Constitucional", "Direito Administrativo", "Direito Penal", "Direito Processual Penal", "Legislação Especial", "Direitos Humanos", etc.) — NUNCA use "Conhecimentos Gerais", "Conteúdo Programático", "Edital Verticalizado", o nome do cargo ou do concurso como subject. Ignore regras administrativas. Responda EXCLUSIVAMENTE um JSON válido no formato {"topics":[{"subject":"Nome da Disciplina","unit":"","topic":"Tópico de estudo"}]}.`;
+        const prompt = `Extraia TODAS as disciplinas e tópicos do conteúdo programático presentes neste trecho (${cIdx + 1}/${chunks.length}) do edital "${doc.title}". IMPORTANTE: o campo "subject" DEVE ser o nome individual de cada disciplina (use exclusivamente os nomes reais das disciplinas que aparecem no próprio PDF; não invente matérias de outros concursos) — NUNCA use "Conhecimentos Gerais", "Conteúdo Programático", "Edital Verticalizado", o nome do cargo ou do concurso como subject. Ignore regras administrativas. Responda EXCLUSIVAMENTE um JSON válido no formato {"topics":[{"subject":"Nome da Disciplina","unit":"","topic":"Tópico de estudo"}]}.`;
         const res = await fetch(`${SUPABASE_URL}/functions/v1/assistente-pmpe`, {
           method: "POST",
           headers: { ...authHeaders(session.access_token) },
@@ -1395,11 +1395,8 @@
 
         // SOMENTE documentos marcados como "edital" podem criar ou atualizar missões do portal!
         // Provas, simulados, materiais, leis e anotações NUNCA viram edital nem geram missões.
-        if (isEditalType(doc) && structured.subjectCount >= 2 && structured.topics.length >= 6) {
-          const savedOk = await saveTopicsToCampaignAndSync(doc, structured.topics, session, pages.length);
-      if(!currentScope())return false;
-          if (savedOk) return;
-        }
+        // r226: não pula mais o edital-gemini com o heurístico local antigo — envia sempre para a Edge Function atualizada.
+        // O salvamento local só acontece depois se a Edge Function falhar (processing_status !== "ready").
 
       }
 
@@ -1438,12 +1435,8 @@
           const structured = extractStructuredEditalTopics(afterPages, { title: updatedDoc.title, campaignName });
           const currentMissions = state.customCampaign?.missions || [];
           const currentSubjCount = new Set(currentMissions.map((m) => normalizeSearch(m.subject)).filter(Boolean)).size;
-          const needsStructuredRepair =
-            updatedDoc.processing_status !== "ready" ||
-            currentSubjCount <= 1 ||
-            (structured.subjectCount >= 2 &&
-              structured.topics.length >= 6 &&
-              (currentSubjCount < structured.subjectCount || currentMissions.length < structured.topics.length * 0.8));
+          // r226: só aciona reparo/fallback local quando o servidor realmente falhou (não sobrescreve mapa válido do edital-gemini).
+          const needsStructuredRepair = updatedDoc.processing_status !== "ready";
 
           if (needsStructuredRepair) {
             try {
