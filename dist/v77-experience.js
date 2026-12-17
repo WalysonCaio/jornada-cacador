@@ -3366,6 +3366,11 @@
     const missionsLen=(typeof state==='object'&&Array.isArray(state?.customCampaign?.missions))?state.customCampaign.missions.length:0;
     const sig=`${qArr.length}|${errObj?Object.keys(errObj).length:0}|${campId}|${missionsLen}|${window.JCQuestionsWorkspace?.revision||0}|${qArr[0]?.statement?.slice(0,20)||''}|${qArr[qArr.length-1]?.statement?.slice(0,20)||''}`;
     if(!force&&sanitizeAllQuestionsAndErrorsSubjects._lastArray===qArr&&sanitizeAllQuestionsAndErrorsSubjects._lastSig===sig)return;
+    const _nowSan=Date.now();
+    if(!force&&sanitizeAllQuestionsAndErrorsSubjects._lastRunAt&&(_nowSan-sanitizeAllQuestionsAndErrorsSubjects._lastRunAt<15000)&&sanitizeAllQuestionsAndErrorsSubjects._lastCamp===campId&&Math.abs((sanitizeAllQuestionsAndErrorsSubjects._lastLen||0)-qArr.length)<=5)return;
+    sanitizeAllQuestionsAndErrorsSubjects._lastRunAt=_nowSan;
+    sanitizeAllQuestionsAndErrorsSubjects._lastCamp=campId;
+    sanitizeAllQuestionsAndErrorsSubjects._lastLen=qArr.length;
     if(typeof purgeHunterManualStudyArtifacts==='function')purgeHunterManualStudyArtifacts();
     sanitizeAllQuestionsAndErrorsSubjects._lastArray=qArr;
     const isValidFn=typeof window.isValidPedagogicalQuestion==='function'?window.isValidPedagogicalQuestion:(()=>true);
@@ -4319,6 +4324,7 @@
     const byTopicCount=new Map();
     const byTopicSample=new Map();
     const allForSubject=[];
+    const _tdCache=new Map();
     for(const item of (ALL_QUESTIONS||[])){
       if(typeof isQuestionDisciplineEligible==='function'&&!isQuestionDisciplineEligible(item,subject))continue;
       const itemSubjKey=item.subject_canonical||topicKey(resolveStrictQuestionDiscipline(item));
@@ -4333,7 +4339,7 @@
         cleanItemTopic=typeof window.inferQuestionPedagogicalTopic==='function'?window.inferQuestionPedagogicalTopic(item.statement,'Língua Portuguesa'):'Língua Portuguesa';
       }
       if(subjKey!=='all'&&cleanItemTopic&&typeof window.inferStrictQuestionSubjectDecision==='function'){
-        const td=window.inferStrictQuestionSubjectDecision(cleanItemTopic,cleanItemTopic,subject,[],{});
+        const _tdKey=subjKey+'|'+cleanItemTopic;let td=_tdCache.get(_tdKey);if(td===undefined){td=window.inferStrictQuestionSubjectDecision(cleanItemTopic,cleanItemTopic,subject,[],{});_tdCache.set(_tdKey,td);}
         if(td?.subject&&td.confidence>=0.7&&topicKey(canonicalSubjectName(td.subject))!==subjKey){
           cleanItemTopic=typeof window.inferQuestionPedagogicalTopic==='function'?window.inferQuestionPedagogicalTopic(item.statement,canonicalSubjectName(subject)):canonicalSubjectName(subject);
         }
