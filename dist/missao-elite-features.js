@@ -1097,17 +1097,38 @@
           .replace(/(\b[\p{L}0-9]+\b(?:\s+\1){4,})/giu, '$1')
           .trim();
       };
+      /* r218 md table */
       const renderAiMarkdown = (raw) => {
         const lines = esc(cleanAiText(raw)).split(/\r?\n/);
         const html = [];
         let inList = false;
+        let tableRows = [];
         const closeList = () => { if (inList) { html.push('</ul>'); inList = false; } };
         const inline = (t) => t
           .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
           .replace(/(^|[^*])\*([^*\n]+?)\*/g, '$1<em>$2</em>')
           .replace(/`([^`]+)`/g, '<code>$1</code>');
+        const flushTable = () => {
+          if (!tableRows.length) return;
+          const cleanRow = (r) => r.replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+          const rows = tableRows.filter((r) => !/^[\s|:\-]+$/.test(r));
+          tableRows = [];
+          if (!rows.length) return;
+          const head = cleanRow(rows[0]);
+          const body = rows.slice(1).map(cleanRow);
+          let t = '<div class="jcAiTableWrap"><table class="jcAiTable"><thead><tr>';
+          t += head.map((c) => '<th>' + inline(c) + '</th>').join('');
+          t += '</tr></thead><tbody>';
+          for (const b of body) {
+            t += '<tr>' + b.map((c) => '<td>' + inline(c) + '</td>').join('') + '</tr>';
+          }
+          t += '</tbody></table></div>';
+          html.push(t);
+        };
         for (const rawLine of lines) {
           const line = rawLine.trim();
+          if (/^\|.*\|$/.test(line)) { closeList(); tableRows.push(line); continue; }
+          flushTable();
           if (!line) { closeList(); continue; }
           if (/^(-{3,}|_{3,}|\*{3,})$/.test(line)) { closeList(); html.push('<hr class="jcAiHr">'); continue; }
           const h = line.match(/^#{1,4}\s+(.+)$/);
@@ -1123,6 +1144,7 @@
           closeList();
           html.push('<p class="jcAiP">' + inline(line) + '</p>');
         }
+        flushTable();
         closeList();
         return html.join('');
       };
