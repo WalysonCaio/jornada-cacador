@@ -818,6 +818,18 @@
         gap: 14px;
         align-items: start;
       }
+      .jcBoardStatRow[hidden],
+      .jcBoardStatExtra[hidden] {
+        display: none !important;
+      }
+      #jcBoardStatsList {
+        max-height: 480px;
+        overflow-y: auto;
+        padding-right: 4px;
+      }
+      .jcProfileTwoCols .topic b {
+        display: inline !important;
+      }
       .jcBoardStatRow {
         display: grid;
         gap: 5px;
@@ -1419,7 +1431,7 @@
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.83rem">
                       <b>🏛️ ${profileHtml(b.board)}</b>
                       <span class="small" style="color:${b.pct === null ? '#94a3b8' : barColor};font-weight:800">
-                        ${b.pct !== null ? `${b.pct}% de acerto (${b.correct}/${b.answered} resolvidas · ${b.totalAvailable} no banco)` : `${b.totalAvailable} questões disponíveis no seu banco`}
+                        ${b.pct !== null ? `${b.pct}% de acerto (${b.correct}/${b.answered} resolvidas · ${b.totalAvailable} no banco)` : `${b.totalAvailable} ${b.totalAvailable === 1 ? 'questão disponível' : 'questões disponíveis'} no seu banco`}
                       </span>
                     </div>
                     <div class="bar" style="height:8px;margin-top:4px"><div class="fill" style="width:${b.pct !== null ? Math.max(6, pctVal) : 12}%;background:${barColor}"></div></div>

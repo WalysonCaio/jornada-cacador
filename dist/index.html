@@ -3009,6 +3009,21 @@ function printNotes(){if(!state.userNotes?.length)return toast('Crie uma anotaç
   }
 }
 </style>
+<style id="jc-r221-profile-fix">
+/* r221: Corrige lista de 37 bancas ignorando [hidden] e quebra de linha no Acervo do perfil */
+.jcBoardStatRow[hidden],
+.jcBoardStatExtra[hidden] {
+  display: none !important;
+}
+#jcBoardStatsList {
+  max-height: 480px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.jcProfileTwoCols .topic b {
+  display: inline !important;
+}
+</style>
 </body></html>`);w.document.close();setTimeout(()=>w.print(),300)}
 function backupNotes(){const blob=new Blob([JSON.stringify({exported:new Date().toISOString(),notes:state.userNotes},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='anotacoes-missao-pmpe.json';a.click();URL.revokeObjectURL(a.href)}
 let drawDB,drawCanvas,drawCtx,drawBackgroundCanvas,drawBackgroundCtx,drawPage=1,drawPages=JSON.parse(localStorage.getItem('pmpe-draw-pages')||'[1]'),drawTool='pen',drawColor='#10233b',drawSize=5,drawEraserSize=45,drawActive=false,drawPoint=null,drawSaveTimer,drawUndoStack=[],drawRedoStack=[];
