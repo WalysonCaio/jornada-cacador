@@ -2735,7 +2735,10 @@
         /\b(?:manuais|manual(?: oficial)?) do cacador\b/.test(text)||text==='platform_manual';
     });
   }
-  function purgeHunterManualStudyArtifacts(){
+  let _lastGlobalPurgeAt=0;
+  function purgeHunterManualStudyArtifacts(force=false){
+    if(!force&&Date.now()-_lastGlobalPurgeAt<15000)return 0;
+    _lastGlobalPurgeAt=Date.now();
     let removed=0;
     const purge=list=>{
       if(!Array.isArray(list))return;
@@ -8219,7 +8222,11 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
     if(!cardsPanel)return;
     // Sempre higieniza cartões de ruído na memória ao abrir a aba
     if(typeof window.isValidFlashcardItem==='function'&&Array.isArray(ALL_FLASHCARDS)){
-      ALL_FLASHCARDS=ALL_FLASHCARDS.filter(c=>window.isValidFlashcardItem(c?.[1],c?.[2]));
+      if(enhanceFlashcardsSpacedRepetition._lastArr!==ALL_FLASHCARDS||enhanceFlashcardsSpacedRepetition._lastLen!==ALL_FLASHCARDS.length){
+        ALL_FLASHCARDS=ALL_FLASHCARDS.filter(c=>window.isValidFlashcardItem(c?.[1],c?.[2]));
+        enhanceFlashcardsSpacedRepetition._lastArr=ALL_FLASHCARDS;
+        enhanceFlashcardsSpacedRepetition._lastLen=ALL_FLASHCARDS.length;
+      }
     }
     if(!q('#flashcardSpacedBar')){
       const head=cardsPanel.querySelector('.sectionHead');
@@ -12328,12 +12335,12 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
   }
 
   const baseOpenView=openView;
-  openView=function(id){
+  openView=function(id,fromHistory=false){
     if(activeDuelSession&&id!=='duel'){
       requestExitActiveDuel(id);
       return;
     }
-    baseOpenView(id);
+    baseOpenView(id,fromHistory);
     if(id==='report'){
       window.checkAndOfferSavedQuestionSessionResume?.();
       window.offerSavedTimedSimuladoResume?.();
@@ -13237,8 +13244,8 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
   if(q('#closeGuildChatDialogBtn'))q('#closeGuildChatDialogBtn').onclick=()=>{q('#guildChatDialog')?.close();updateGuildUnreadBadge()};
   if(q('#guildChatDialog'))q('#guildChatDialog').addEventListener('close',updateGuildUnreadBadge);
   const prevOpenViewForGuild=openView;
-  openView=function(id){
-    prevOpenViewForGuild(id);
+  openView=function(id,fromHistory=false){
+    prevOpenViewForGuild(id,fromHistory);
     qa('.tabs .tab[role="tab"]').forEach(t=>t.setAttribute('aria-selected',t.classList.contains('active')?'true':'false'));
     updateGuildUnreadBadge();
   };
