@@ -3253,16 +3253,21 @@
     return{needs_source:needsSource,needs_review:needsSource,quality_status:needsSource?'needs_source':'complete',reason,missing_assertions:missing};
   }
   window.getQuestionQualityDecision=getQuestionQualityDecision;
-  const questionDisciplineCache=new WeakMap();
+  const questionDisciplineCache=new WeakMap();const _discByKey=new Map();
   function questionDisciplineDecision(item){
     const st=String(item?.statement||item?.question||''),tp=String(item?.topic||''),associated=String(item?.associated_text||''),command=String(item?.command||'');
-    const classificationSources=[item?.subject_source,item?.classification_source].map(value=>String(value||'').toLowerCase());
-    const source=classificationSources.find(value=>['manual','manual_revisado','humano','humana','revisado'].includes(value))||classificationSources.find(Boolean)||'';
-    const declaredRaw=String(['manual','manual_revisado','humano','humana','revisado'].includes(source)?item?.subject||item?.classification_declared_subject||'':item?.classification_declared_subject||item?.subject||'');
+    const s1=item?.subject_source?String(item.subject_source).toLowerCase():'';
+    const s2=item?.classification_source?String(item.classification_source).toLowerCase():'';
+    const isH1=s1==='manual'||s1==='manual_revisado'||s1==='humano'||s1==='humana'||s1==='revisado';
+    const isH2=!isH1&&(s2==='manual'||s2==='manual_revisado'||s2==='humano'||s2==='humana'||s2==='revisado');
+    const source=isH1?s1:isH2?s2:(s1||s2||'');
+    const declaredRaw=String((isH1||isH2)?item?.subject||item?.classification_declared_subject||'':item?.classification_declared_subject||item?.subject||'');
     const options=Array.isArray(item?.options)?item.options:[];
     const cached=item&&typeof item==='object'?questionDisciplineCache.get(item):null;
-    const qualitySignature=JSON.stringify([item?.needs_source,item?.structure_needs_review,item?.quality_status,item?.quality_reason,item?.text_integrity_review?.pending]);
+    const qualitySignature=`${item?.needs_source?1:0}|${item?.structure_needs_review?1:0}|${item?.quality_status||''}|${item?.quality_reason||''}|${item?.text_integrity_review?.pending?1:0}`;
     if(cached&&cached.st===st&&cached.tp===tp&&cached.associated===associated&&cached.command===command&&cached.qualitySignature===qualitySignature&&cached.declaredRaw===declaredRaw&&cached.source===source&&cached.review===Boolean(item?.classification_needs_review)&&cached.topicReview===Boolean(item?.topic_classification_needs_review)&&cached.reason===item?.classification_reason&&cached.reviewStatus===item?.review_status&&cached.category===item?.category&&cached.id===item?.id&&cached.options.length===options.length&&options.every((o,i)=>cached.options[i]===o))return cached.result;
+    const _dk=options.length<=6&&st.length<=800&&associated.length<=300?`${item?.id||''}\x1f${source}\x1f${declaredRaw}\x1f${tp}\x1f${qualitySignature}\x1f${item?.classification_needs_review?1:0}\x1f${item?.topic_classification_needs_review?1:0}\x1f${item?.classification_reason||''}\x1f${item?.review_status||''}\x1f${item?.category||''}\x1f${command}\x1f${st}\x1f${associated}\x1f${options.join('\x1e')}`:null;
+    if(_dk&&_discByKey.has(_dk)){const _hit=_discByKey.get(_dk);if(item&&typeof item==='object')questionDisciplineCache.set(item,{st,tp,associated,command,qualitySignature,declaredRaw,source,review:Boolean(item?.classification_needs_review),topicReview:Boolean(item?.topic_classification_needs_review),reason:item?.classification_reason,reviewStatus:item?.review_status,options:[...options],category:item.category,id:item.id,result:_hit});return _hit;}
     const valid=s=>Boolean(s&&s!=='Outros'&&!isInvalidTrailSubject(s));
     const declared=canonicalSubjectName(declaredRaw);
     let result;
@@ -3286,6 +3291,7 @@
     }
     const quality=getQuestionQualityDecision(item);
     if(quality.needs_review)result={...result,needs_review:true,needs_source:true,quality_status:quality.quality_status,reason:quality.reason};
+    if(_dk){if(_discByKey.size>=8000)_discByKey.clear();_discByKey.set(_dk,result);}
     if(item&&typeof item==='object')questionDisciplineCache.set(item,{st,tp,associated,command,qualitySignature,declaredRaw,source,review:Boolean(item?.classification_needs_review),topicReview:Boolean(item?.topic_classification_needs_review),reason:item?.classification_reason,reviewStatus:item?.review_status,options:[...options],category:item.category,id:item.id,result});
     return result;
   }
@@ -12723,8 +12729,9 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
     const questionDocuments=buildExamQuestionDocumentMap(typeof cloudDocuments!=='undefined'?cloudDocuments:[],ALL_QUESTIONS||[]);
     if(typeof window.isInvalidTrailSubject==='function'){
       const beforeSum=(ALL_SUMMARIES||[]).length;
+      const docById=Array.isArray(cloudDocuments)?new Map(cloudDocuments.map(d=>[String(d.id),d])):null;
       const validSummaries=(ALL_SUMMARIES||[]).filter(s=>{
-        const doc=Array.isArray(cloudDocuments)?cloudDocuments.find(d=>String(d.id)===String(s.documentId)):null;
+        const doc=docById?docById.get(String(s.documentId))||null:null;
         return !window.isInvalidTrailSubject(s.category,s.title,s.source,doc);
       });
       if(validSummaries.length!==beforeSum){ALL_SUMMARIES=validSummaries;changed=true}
