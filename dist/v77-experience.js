@@ -9642,7 +9642,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
   let _directSyncScope='', _directSyncAt=0;
   async function syncCommunityLibraryForActivePortal(force=false){
     const scopeKey=communityLibraryScopeKey();
-    if(!force && scopeKey && _directSyncScope===scopeKey && (Date.now()-_directSyncAt)<15000)return false;
+    if(!force && scopeKey && _directSyncScope===scopeKey && (Date.now()-_directSyncAt)<120000)return false;
     if(scopeKey){_directSyncScope=scopeKey;_directSyncAt=Date.now();}
     if(!scopeKey)return false;
     const campaign=typeof activeCampaign==='function'?activeCampaign():null;
@@ -9655,7 +9655,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
       const session=typeof validSession==='function'?await validSession():cloudSession;
       if(!current()||session?.user?.id!==cloudSession?.user?.id)return false;
       const request=(path,options={})=>cloudFetch(path,{...options,headers:{...(typeof authHeaders==='function'?authHeaders(session.access_token):{Authorization:`Bearer ${session.access_token}`}),...(options.headers||{})}});
-      if(force||communityCache.scopeKey!==scopeKey||communityCache.slug!==slug||!communityCache.loadedAt||(Date.now()-communityCache.loadedAt>=60000)){
+      if(force||communityCache.scopeKey!==scopeKey||communityCache.slug!==slug||!communityCache.loadedAt||(Date.now()-communityCache.loadedAt>=600000)){
         // Busca universal: consulta o RPC universal e, caso o banco ainda esteja em versão anterior que filtrava por slug,
         // agrega simultaneamente os principais perfis (PMPE, CBMPE, PPPE, PCPE e o portal ativo) + outros portais da própria conta.
         const probeExams=[
@@ -10279,7 +10279,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
 
   let _lastRevPurgeAt=0;
   function enhanceReviewCenter(){
-    if(Date.now()-_lastRevPurgeAt>10000){_lastRevPurgeAt=Date.now();purgeHunterManualStudyArtifacts();}
+    if(Date.now()-_lastRevPurgeAt>300000){_lastRevPurgeAt=Date.now();purgeHunterManualStudyArtifacts();}
     const reviewSection=q('#review');
     if(!reviewSection)return;
     let hub=q('#smartReviewHub');
