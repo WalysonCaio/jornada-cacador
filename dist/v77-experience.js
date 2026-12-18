@@ -10519,15 +10519,49 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
   const DUEL_SECONDS_PER_QUESTION=60;
   window.DUEL_SECONDS_PER_QUESTION=DUEL_SECONDS_PER_QUESTION;
 
+  function isDuelQuestionClean(qItem){
+    if(!qItem||!Array.isArray(qItem.options)||qItem.options.length<2||qItem.options.length>5)return false;
+    if(qItem.structure_needs_review===true||qItem.needs_source===true||qItem.review_status==='source_not_matched')return false;
+    const cIdx=Number(qItem.correct_index);
+    if(!Number.isInteger(cIdx)||cIdx<0||cIdx>=qItem.options.length)return false;
+    const st=String(qItem.statement||'').replace(/\s+/g,' ').trim();
+    const assoc=String(qItem.associated_text||'').replace(/\s+/g,' ').trim();
+    if(st.length<35&&assoc.length<40)return false;
+    // Bloqueia enunciado truncado terminando em ":" sem texto de apoio
+    if(/:\s*$/.test(st)&&st.length<70&&assoc.length<40)return false;
+    // Bloqueia resumos/slides de OCR colados no enunciado (ex.: LibreOffice Writer com ✓ e ATALHOS)
+    const checkMarks=(st.match(/[✓✔]/g)||[]).length;
+    if(checkMarks>=3)return false;
+    if(/\bATALHOS\s+FUN[CÇ][AÃ]\b|\bCTRL\+O\s+Abre\b/i.test(st))return false;
+    // Bloqueia alternativas vazias, duplicadas ou com cabeçalho de PDF colado
+    const seenOpt=new Set();
+    for(const rawOpt of qItem.options){
+      const opt=String(rawOpt||'').replace(/\s+/g,' ').trim();
+      if(!opt)return false;
+      if(/LEIA\s+E\s+CONSIDERE\s+O\s+TEXTO|PARA\s+RESPONDER\s+[ÀA]\s+QUEST[ÃA]O/i.test(opt))return false;
+      const optKey=opt.toLowerCase();
+      if(seenOpt.has(optKey))return false;
+      seenOpt.add(optKey);
+    }
+    return true;
+  }
+
   function buildDuelQuestionPack(subjectFilter='all',mode='misto',count=5,boardFilter='all'){
     ensureNativeQuestionBankLoaded();
-    const eligible=qItem=>isQuestionDisciplineEligible(qItem,subjectFilter)&&questionMatchesBoardFilter(qItem,boardFilter)
+    const baseEligible=qItem=>isQuestionDisciplineEligible(qItem,subjectFilter)&&questionMatchesBoardFilter(qItem,boardFilter)
       &&!['sem_gabarito','anulada'].includes(answerKeyStatus(qItem))
       &&(mode!=='dificil'||normalizedDifficulty(qItem)==='dificil')
       &&(mode!=='fixacao'||normalizedDifficulty(qItem)!=='dificil');
-    let pool=(ALL_QUESTIONS||[]).filter(eligible);
-    // Supplement only inside the same filters; fewer questions is preferable to a different discipline.
-    if(pool.length<count)pool=[...pool,...NATIVE_POLICE_QUESTION_BANK.filter(eligible),...FALLBACK_DUEL_QUESTIONS.filter(eligible)];
+    // r229: prioriza apenas questões limpas (sem OCR quebrado, cabeçalho colado ou enunciado truncado)
+    let pool=(ALL_QUESTIONS||[]).filter(qItem=>baseEligible(qItem)&&isDuelQuestionClean(qItem));
+    if(pool.length<count){
+      const extra=[...NATIVE_POLICE_QUESTION_BANK,...FALLBACK_DUEL_QUESTIONS].filter(qItem=>baseEligible(qItem)&&isDuelQuestionClean(qItem));
+      pool=[...pool,...extra];
+    }
+    // Último fallback seguro caso o filtro fique sem questões limpas suficientes
+    if(pool.length<Math.min(count,2)){
+      pool=[...pool,...(ALL_QUESTIONS||[]).filter(baseEligible),...NATIVE_POLICE_QUESTION_BANK.filter(baseEligible),...FALLBACK_DUEL_QUESTIONS.filter(baseEligible)];
+    }
     const shuffled=pool.slice().sort(()=>Math.random()-0.5);
     const picked=[];
     const usedStatements=new Set();
@@ -10540,6 +10574,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
         topic:item.topic||item.subject||'Desafio X1',
         board:item.board||(boardFilter!=='all'?boardFilter:'Estilo Banca'),
         difficulty:item.difficulty||'medio',
+        associated_text:item.associated_text||'',
         statement:typeof window.formatQuestionStatementText==='function'?window.formatQuestionStatementText(item.statement):item.statement,
         options:item.options.slice(0,5),
         correct_index:Number(item.correct_index),
@@ -13688,6 +13723,9 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
       dlg=q('#duelPostMatchDialog');
       q('#closeDuelPostMatchTopBtn').onclick=()=>dlg.close();
       q('#closeDuelPostMatchBottomBtn').onclick=()=>dlg.close();
+      dlg.addEventListener('close',()=>{
+        if(window._duelPostMatchPollTimer){clearInterval(window._duelPostMatchPollTimer);window._duelPostMatchPollTimer=null;}
+      });
     }
     const totalQ=duel.questions.length;
     const myScore=Number(meta.myScore||0);
@@ -13720,6 +13758,34 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
           </div>
         </div>
       `;
+    }
+
+    // r229: enquanto o oponente estiver pendente, sincroniza automaticamente o placar a cada 4s
+    if(window._duelPostMatchPollTimer){clearInterval(window._duelPostMatchPollTimer);window._duelPostMatchPollTimer=null;}
+    const _pollDuelId=String(duel.id||'');
+    if(!meta.completed&&_pollDuelId&&typeof loadDuelArenaHub==='function'){
+      window._duelPostMatchPollTimer=setInterval(async()=>{
+        if(!dlg||!dlg.open){clearInterval(window._duelPostMatchPollTimer);window._duelPostMatchPollTimer=null;return;}
+        try{
+          await loadDuelArenaHub(true);
+          const all=[...(Array.isArray(duelHubData?.completed_duels)?duelHubData.completed_duels:[]),...(Array.isArray(duelHubData?.my_duels)?duelHubData.my_duels:[])];
+          const fresh=all.find(d=>String(d?.id||'')===_pollDuelId);
+          if(!fresh)return;
+          const myId=cloudSession?.user?.id||'local';
+          const iAmChallenger=String(fresh.challenger_id||'')===String(myId);
+          const oppDone=fresh.status==='completed'||(iAmChallenger?Number.isFinite(Number(fresh.opponent_score))&&fresh.opponent_score!==null:Number.isFinite(Number(fresh.challenger_score))&&fresh.challenger_score!==null);
+          if(oppDone){
+            clearInterval(window._duelPostMatchPollTimer);window._duelPostMatchPollTimer=null;
+            const fMyScore=Number(iAmChallenger?fresh.challenger_score:fresh.opponent_score)||myScore;
+            const fMyTime=Number(iAmChallenger?fresh.challenger_time_s:fresh.opponent_time_s)||myTimeS;
+            const fOppScore=Number(iAmChallenger?fresh.opponent_score:fresh.challenger_score)||0;
+            const fOppTime=Number(iAmChallenger?fresh.opponent_time_s:fresh.challenger_time_s)||0;
+            const isDraw=fMyScore===fOppScore&&fMyTime===fOppTime;
+            const iWon=fMyScore>fOppScore||(fMyScore===fOppScore&&fMyTime<fOppTime);
+            showDuelPostMatchSummaryModal(duel,answers,{...meta,completed:true,myScore:fMyScore,myTimeS:fMyTime,oppScore:fOppScore,oppTimeS:fOppTime,isDraw,iWon});
+          }
+        }catch{}
+      },4000);
     }
 
     const ansByIdx=new Map((answers||[]).map(a=>[Number(a.index),a]));
