@@ -5392,5 +5392,33 @@ button#openTextStudyModalBtn {
 })();
 </script>
 
+<style id="jc-r228-study-tabs-fix">
+/* r228: evita quebra da 6ª aba (Leis & Textos) para uma segunda linha em .studyTabs */
+#study .studyTabs,
+.studyTabs {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: stretch !important;
+  gap: 8px !important;
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  scrollbar-width: thin;
+}
+#study .studyTabs > .studyTab,
+.studyTabs > .studyTab {
+  flex: 1 0 auto !important;
+  white-space: nowrap !important;
+  min-width: fit-content !important;
+  padding-left: 14px !important;
+  padding-right: 14px !important;
+}
+@media (min-width: 900px) {
+  #study .studyTabs > .studyTab,
+  .studyTabs > .studyTab {
+    flex: 1 1 0 !important;
+  }
+}
+</style>
+
 </body>
 </html>
