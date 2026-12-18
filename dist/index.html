@@ -5095,5 +5095,302 @@ button#openTextStudyModalBtn {
   });
 })();
 </script>
+<script id="jc-r227-community-filter">
+(function () {
+  const LS_KEY = 'jc_community_prefs_v1';
+
+  function getPrefs() {
+    try {
+      if (typeof state !== 'undefined' && state) {
+        if (!state.communityPrefs || typeof state.communityPrefs !== 'object') {
+          let seed = {};
+          try { seed = JSON.parse(localStorage.getItem(LS_KEY) || '{}') || {}; } catch {}
+          state.communityPrefs = {
+            hideCommunitySummaries: Boolean(seed.hideCommunitySummaries),
+            hideCommunityFlashcards: Boolean(seed.hideCommunityFlashcards),
+            hideCommunityDocs: Boolean(seed.hideCommunityDocs),
+            onlyPortalSubjects: Boolean(seed.onlyPortalSubjects),
+          };
+        }
+        return state.communityPrefs;
+      }
+    } catch {}
+    try {
+      const s = JSON.parse(localStorage.getItem(LS_KEY) || '{}') || {};
+      return {
+        hideCommunitySummaries: Boolean(s.hideCommunitySummaries),
+        hideCommunityFlashcards: Boolean(s.hideCommunityFlashcards),
+        hideCommunityDocs: Boolean(s.hideCommunityDocs),
+        onlyPortalSubjects: Boolean(s.onlyPortalSubjects),
+      };
+    } catch {
+      return {
+        hideCommunitySummaries: false,
+        hideCommunityFlashcards: false,
+        hideCommunityDocs: false,
+        onlyPortalSubjects: false,
+      };
+    }
+  }
+
+  function savePrefs(p) {
+    try { localStorage.setItem(LS_KEY, JSON.stringify(p)); } catch {}
+    try { if (typeof save === 'function') save(); } catch {}
+    try { if (typeof pushCloudState === 'function') pushCloudState().catch(() => {}); } catch {}
+  }
+
+  function normSubj(v) {
+    return String(v || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }
+
+  function portalSubjectSet() {
+    const out = new Set();
+    try {
+      const camp = typeof activeCampaign === 'function' ? activeCampaign() : null;
+      const missions = (typeof state !== 'undefined' && Array.isArray(state?.customCampaign?.missions))
+        ? state.customCampaign.missions
+        : (Array.isArray(camp?.missions) ? camp.missions : []);
+      for (const m of missions) {
+        const s = normSubj(m?.subject);
+        if (s) out.add(s);
+      }
+    } catch {}
+    return out;
+  }
+
+  function subjectMatchesPortal(subj, portalSet) {
+    if (!portalSet.size) return true;
+    const s = normSubj(subj);
+    if (!s) return true;
+    if (portalSet.has(s)) return true;
+    // Equivalências comuns (Português / Língua Portuguesa, Matemática / RLM, etc.)
+    for (const ps of portalSet) {
+      if (s.includes('portugu') && ps.includes('portugu')) return true;
+      if ((s.includes('matematica') || s.includes('raciocinio')) && (ps.includes('matematica') || ps.includes('raciocinio'))) return true;
+      if (s.includes('informatica') && ps.includes('informatica')) return true;
+      if (s.includes('bancari') && ps.includes('bancari')) return true;
+      if (s.includes('atualidad') && ps.includes('atualidad')) return true;
+      if (s.includes('etica') && ps.includes('etica')) return true;
+    }
+    return false;
+  }
+
+  function isUserOwnedDoc(doc) {
+    return !doc?.is_community;
+  }
+
+  function filterDocs(list) {
+    if (!Array.isArray(list)) return list;
+    const p = getPrefs();
+    if (!p.hideCommunityDocs && !p.onlyPortalSubjects) return list;
+    const portalSet = p.onlyPortalSubjects ? portalSubjectSet() : new Set();
+    return list.filter((doc) => {
+      if (isUserOwnedDoc(doc)) return true; // arquivos próprios SEMPRE visíveis
+      if (p.hideCommunityDocs) return false;
+      if (p.onlyPortalSubjects) {
+        const subj = doc?.detected_subject || doc?.metadata?.primary_subject || '';
+        return subjectMatchesPortal(subj, portalSet);
+      }
+      return true;
+    });
+  }
+
+  function filterSummaries(list) {
+    if (!Array.isArray(list)) return list;
+    const p = getPrefs();
+    if (!p.hideCommunitySummaries && !p.onlyPortalSubjects) return list;
+    const portalSet = p.onlyPortalSubjects ? portalSubjectSet() : new Set();
+    return list.filter((s) => {
+      if (!s?.is_community) return true; // resumos próprios SEMPRE visíveis
+      if (p.hideCommunitySummaries) return false;
+      if (p.onlyPortalSubjects) return subjectMatchesPortal(s?.category || s?.subject || '', portalSet);
+      return true;
+    });
+  }
+
+  function filterFlashcards(list) {
+    if (!Array.isArray(list)) return list;
+    const p = getPrefs();
+    if (!p.hideCommunityFlashcards && !p.onlyPortalSubjects) return list;
+    const portalSet = p.onlyPortalSubjects ? portalSubjectSet() : new Set();
+    return list.filter((c) => {
+      const isComm = Boolean(c?.is_community || (Array.isArray(c) && c[3]?.is_community));
+      const subj = Array.isArray(c) ? c[0] : (c?.subject || c?.category || '');
+      if (p.hideCommunityFlashcards && isComm) return false;
+      if (p.onlyPortalSubjects && !subjectMatchesPortal(subj, portalSet)) {
+        // Se for card próprio explicitamente criado pelo usuário, preserva
+        if (c && c.is_community === false) return true;
+        return false;
+      }
+      return true;
+    });
+  }
+
+  function buildFilterBarHtml(idSuffix) {
+    const p = getPrefs();
+    return `
+      <div class="jc-comm-filter-bar" id="jcCommFilter_${idSuffix}" style="margin:10px 0 14px;padding:12px 14px;border-radius:14px;background:rgba(15,30,48,0.85);border:1px solid rgba(56,189,248,0.28);display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;font-size:0.84rem;color:#e2e8f0">
+        <span style="font-weight:700;color:#7dd3fc;margin-right:4px">Filtro da Comunidade:</span>
+        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+          <input type="checkbox" data-jc-cpref="hideCommunitySummaries" ${p.hideCommunitySummaries ? 'checked' : ''}>
+          <span>Ocultar resumos da comunidade</span>
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+          <input type="checkbox" data-jc-cpref="hideCommunityFlashcards" ${p.hideCommunityFlashcards ? 'checked' : ''}>
+          <span>Ocultar flashcards da comunidade</span>
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+          <input type="checkbox" data-jc-cpref="hideCommunityDocs" ${p.hideCommunityDocs ? 'checked' : ''}>
+          <span>Ocultar PDFs da comunidade</span>
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+          <input type="checkbox" data-jc-cpref="onlyPortalSubjects" ${p.onlyPortalSubjects ? 'checked' : ''}>
+          <span>Só matérias do meu portal</span>
+        </label>
+        <span style="font-size:0.76rem;color:#94a3b8;width:100%">Seus próprios PDFs, resumos, flashcards e anotações ficam sempre visíveis.</span>
+      </div>
+    `;
+  }
+
+  function syncBars() {
+    const p = getPrefs();
+    document.querySelectorAll('[data-jc-cpref]').forEach((el) => {
+      const k = el.getAttribute('data-jc-cpref');
+      if (k && k in p) el.checked = Boolean(p[k]);
+    });
+  }
+
+  function mountBarIn(sectionId, beforeSelector) {
+    const sec = document.getElementById(sectionId);
+    if (!sec) return;
+    if (document.getElementById('jcCommFilter_' + sectionId)) {
+      syncBars();
+      return;
+    }
+    const anchor = beforeSelector ? sec.querySelector(beforeSelector) : null;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = buildFilterBarHtml(sectionId);
+    const bar = wrap.firstElementChild;
+    if (!bar) return;
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(bar, anchor);
+    else sec.prepend(bar);
+    bar.addEventListener('change', (e) => {
+      const inp = e.target;
+      if (!inp || !inp.matches('[data-jc-cpref]')) return;
+      const key = inp.getAttribute('data-jc-cpref');
+      const prefs = getPrefs();
+      prefs[key] = Boolean(inp.checked);
+      savePrefs(prefs);
+      syncBars();
+      try { if (typeof renderStudy === 'function') renderStudy(); } catch {}
+      try { if (typeof renderUserDocuments === 'function') renderUserDocuments(); } catch {}
+      try { if (typeof toast === 'function') toast('Filtro da comunidade atualizado.'); } catch {}
+    });
+  }
+
+  function wrapRenderers() {
+    if (typeof window.renderUserDocuments === 'function' && !window.renderUserDocuments._jcR227) {
+      const origDocs = window.renderUserDocuments;
+      const wrappedDocs = function () {
+        mountBarIn('library', '#userDocumentList');
+        const origArr = typeof cloudDocuments !== 'undefined' ? cloudDocuments : null;
+        if (!Array.isArray(origArr)) return origDocs.apply(this, arguments);
+        const filtered = filterDocs(origArr);
+        if (filtered === origArr) return origDocs.apply(this, arguments);
+        try {
+          cloudDocuments = filtered;
+          return origDocs.apply(this, arguments);
+        } finally {
+          cloudDocuments = origArr;
+        }
+      };
+      wrappedDocs._jcR227 = true;
+      window.renderUserDocuments = wrappedDocs;
+      try { renderUserDocuments = wrappedDocs; } catch {}
+    }
+
+    if (typeof window.renderStudy === 'function' && !window.renderStudy._jcR227) {
+      const origStudy = window.renderStudy;
+      const wrappedStudy = function () {
+        mountBarIn('study', '.studyTabs, #summarySearch');
+        const origSums = typeof ALL_SUMMARIES !== 'undefined' ? ALL_SUMMARIES : null;
+        const origCards = typeof ALL_FLASHCARDS !== 'undefined' ? ALL_FLASHCARDS : null;
+        const nextSums = Array.isArray(origSums) ? filterSummaries(origSums) : origSums;
+        const nextCards = Array.isArray(origCards) ? filterFlashcards(origCards) : origCards;
+        try {
+          if (Array.isArray(origSums) && nextSums !== origSums) ALL_SUMMARIES = nextSums;
+          if (Array.isArray(origCards) && nextCards !== origCards) ALL_FLASHCARDS = nextCards;
+          return origStudy.apply(this, arguments);
+        } finally {
+          if (Array.isArray(origSums)) ALL_SUMMARIES = origSums;
+          if (Array.isArray(origCards)) ALL_FLASHCARDS = origCards;
+        }
+      };
+      wrappedStudy._jcR227 = true;
+      window.renderStudy = wrappedStudy;
+      try { renderStudy = wrappedStudy; } catch {}
+    }
+
+    if (typeof window.renderSummaries === 'function' && !window.renderSummaries._jcR227) {
+      const origRenderSums = window.renderSummaries;
+      const wrappedRenderSums = function () {
+        const origSums = typeof ALL_SUMMARIES !== 'undefined' ? ALL_SUMMARIES : null;
+        if (!Array.isArray(origSums)) return origRenderSums.apply(this, arguments);
+        const filtered = filterSummaries(origSums);
+        if (filtered === origSums) return origRenderSums.apply(this, arguments);
+        try {
+          ALL_SUMMARIES = filtered;
+          return origRenderSums.apply(this, arguments);
+        } finally {
+          ALL_SUMMARIES = origSums;
+        }
+      };
+      wrappedRenderSums._jcR227 = true;
+      window.renderSummaries = wrappedRenderSums;
+      try { renderSummaries = wrappedRenderSums; } catch {}
+    }
+
+    if (typeof window.renderCard === 'function' && !window.renderCard._jcR227) {
+      const origRenderCard = window.renderCard;
+      const wrappedRenderCard = function () {
+        const origCards = typeof ALL_FLASHCARDS !== 'undefined' ? ALL_FLASHCARDS : null;
+        if (!Array.isArray(origCards)) return origRenderCard.apply(this, arguments);
+        const filtered = filterFlashcards(origCards);
+        if (filtered === origCards) return origRenderCard.apply(this, arguments);
+        try {
+          ALL_FLASHCARDS = filtered;
+          return origRenderCard.apply(this, arguments);
+        } finally {
+          ALL_FLASHCARDS = origCards;
+        }
+      };
+      wrappedRenderCard._jcR227 = true;
+      window.renderCard = wrappedRenderCard;
+      try { renderCard = wrappedRenderCard; } catch {}
+    }
+  }
+
+  function init() {
+    wrapRenderers();
+    mountBarIn('study', '.studyTabs, #summarySearch');
+    mountBarIn('library', '#userDocumentList');
+    // Re-aplica o wrapper se algum script posterior (ex.: v59/v77) substituir as funções
+    setTimeout(wrapRenderers, 1200);
+    setTimeout(wrapRenderers, 3000);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
 </body>
 </html>
