@@ -4549,7 +4549,7 @@ async function refreshFromServer(force=false){
     await loadCloudDocuments();
   }
 }
-window.addEventListener('focus',()=>refreshFromServer(false));window.addEventListener('pageshow',()=>refreshFromServer(false));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshFromServer(false)});setInterval(()=>{if(document.visibilityState==='visible')refreshFromServer(false)},90000);
+const _jcThrottledRefresh=()=>{if(Date.now()-(window._jcLastFocusRefreshAt||0)<60000)return;window._jcLastFocusRefreshAt=Date.now();refreshFromServer(false)};window.addEventListener('focus',_jcThrottledRefresh);window.addEventListener('pageshow',_jcThrottledRefresh);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshFromServer(false)});setInterval(()=>{if(document.visibilityState==='visible')refreshFromServer(false)},90000);
 let _localCacheDBPromise=null;
 function openLocalStudyCacheDB(){
   if(_localCacheDBPromise)return _localCacheDBPromise;

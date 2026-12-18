@@ -2737,7 +2737,7 @@
   }
   let _lastGlobalPurgeAt=0;
   function purgeHunterManualStudyArtifacts(force=false){
-    if(!force&&Date.now()-_lastGlobalPurgeAt<15000)return 0;
+    if(!force&&Date.now()-_lastGlobalPurgeAt<300000)return 0;
     _lastGlobalPurgeAt=Date.now();
     let removed=0;
     const purge=list=>{

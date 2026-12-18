@@ -3298,7 +3298,7 @@
     const cloudAvailable=scope.userId!=='guest'&&session?.access_token&&typeof cloudFetch==='function'&&(typeof navigator==='undefined'||navigator.onLine);
     if(!cloudAvailable){const local=typeof indexedDB!=='undefined'?await loadLawLocalLibrary(scope):false;if(local&&typeof document!=='undefined'){const panel=document.getElementById('laws');if(panel)renderSmartLawsPanelContent(panel);}return local;}
     if(mem.loadPromise)return mem.loadPromise;
-    if(!force&&(mem.loaded||Date.now()-mem.lastAttempt<30000))return false;
+    if(!force&&(mem.loaded||Date.now()-mem.lastAttempt<120000))return false;
     mem.lastAttempt=Date.now();
     const job=(async()=>{
       try{
