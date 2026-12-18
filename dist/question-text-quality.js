@@ -2,7 +2,7 @@
  * question or answer key is inferred; source evidence stays on review copies. */
 (function(root){
   'use strict';
-  const typographyCache=new Map(),questionCache=new WeakMap();
+  const typographyCache=new Map(),optionCache=new Map(),questionCache=new WeakMap();
   // Keep code, formulas, URLs and quoted typography examples byte-for-byte.
   const protectedPattern=/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`|\$\$[\s\S]*?\$\$|\$[^$\n]+\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|https?:\/\/[^\s]+|\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi;
   function protectedRanges(text){return [...text.matchAll(protectedPattern)].map(match=>({start:match.index,end:match.index+match[0].length}));}
@@ -30,25 +30,47 @@
     if(raw.length<=4000){if(typographyCache.size>=5000)typographyCache.clear();typographyCache.set(raw,text);}
     return text;
   }
-  function quotedAt(text,index){
-    let quote='';
-    for(let i=0;i<index;i++){
+  const _quoteCharRe=/["'\u201c\u2018]/;
+  const _wordNumRe=/[\p{L}\d]/u;
+  let _lastQuoteText=null,_lastQuoteRanges=null;
+  function quotedRanges(text){
+    if(text===_lastQuoteText)return _lastQuoteRanges;
+    if(!_quoteCharRe.test(text)){_lastQuoteText=text;_lastQuoteRanges=[];return _lastQuoteRanges;}
+    const out=[];
+    let quote='',start=-1;
+    for(let i=0,n=text.length;i<n;i++){
       const c=text[i];
       if(c==='\\'){i++;continue;}
-      if(!quote&&['"','“','‘'].includes(c))quote=c==='“'?'”':c==='‘'?'’':'"';
-      else if(quote&&c===quote)quote='';
-      else if(!quote&&c==="'"&&!/[\p{L}\d]/u.test(text[i-1]||' '))quote="'";
+      if(!quote){
+        if(c==='"'){quote='"';start=i;}
+        else if(c==='\u201c'){quote='\u201d';start=i;}
+        else if(c==='\u2018'){quote='\u2019';start=i;}
+        else if(c==="'"&&!_wordNumRe.test(text[i-1]||' ')){quote="'";start=i;}
+      }else if(c===quote){
+        out.push({start:start+1,end:i+1});
+        quote='';start=-1;
+      }
     }
-    return Boolean(quote);
+    if(quote&&start>=0)out.push({start:start+1,end:text.length});
+    _lastQuoteText=text;_lastQuoteRanges=out;
+    return out;
+  }
+  function quotedAt(text,index){
+    const qr=quotedRanges(text);
+    for(let i=0,n=qr.length;i<n;i++){const r=qr[i];if(index>=r.start&&index<r.end)return true;if(index<r.start)return false;}
+    return false;
   }
   function optionLabels(text,ranges=[]){
+    const qr=quotedRanges(text);
     return [...text.matchAll(/(?:^|[\s;:])(?:\([ \t]*)?([a-e])[ \t]*[).][ \t\r\n]+(?=\S)/gi)]
       .map(match=>({letter:match[1].toLowerCase(),index:match.index+(match[0].length-match[0].trimStart().length)}))
-      .filter(label=>!isProtected(label.index,ranges)&&!quotedAt(text,label.index));
+      .filter(label=>!isProtected(label.index,ranges)&&!qr.some(r=>label.index>=r.start&&label.index<r.end));
   }
   function optionSequence(labels){return labels.find((label,index)=>label.letter==='a'&&labels[index+1]?.letter==='b'&&labels[index+2]?.letter==='c');}
   function analyzeOption(value){
-    const raw=String(value??''),ranges=protectedRanges(raw),labels=optionLabels(raw,ranges),candidates=[];
+    const raw=String(value??'');
+    if(raw.length<=6000&&optionCache.has(raw))return optionCache.get(raw);
+    const ranges=protectedRanges(raw),labels=optionLabels(raw,ranges),candidates=[];
     function add(index,kind,canCut=true){
       if(index<0||isProtected(index,ranges)||quotedAt(raw,index))return;
       const prefix=raw.slice(0,index),trimmed=prefix.trimEnd();
@@ -69,9 +91,9 @@
     }
     candidates.sort((a,b)=>a.index-b.index);
     const leak=candidates[0];
-    if(!leak)return{text:normalizeTypography(raw),needs_review:false,raw};
+    if(!leak){const res={text:normalizeTypography(raw),needs_review:false,raw};if(raw.length<=6000){if(optionCache.size>=6000)optionCache.clear();optionCache.set(raw,res);}return res;}
     const retainedRaw=leak.canCut?raw.slice(0,leak.index).trimEnd():raw;
-    return{text:normalizeTypography(retainedRaw),needs_review:true,kind:leak.kind,raw,leaked_text:raw.slice(leak.index),cut_index:leak.canCut?leak.index:null,retained_raw:retainedRaw};
+    const res={text:normalizeTypography(retainedRaw),needs_review:true,kind:leak.kind,raw,leaked_text:raw.slice(leak.index),cut_index:leak.canCut?leak.index:null,retained_raw:retainedRaw};if(raw.length<=6000){if(optionCache.size>=6000)optionCache.clear();optionCache.set(raw,res);}return res;
   }
   function analyzeQuestion(item){
     if(!item||typeof item!=='object')return{needs_review:false,options:[],leaks:[]};
