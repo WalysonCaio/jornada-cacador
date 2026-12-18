@@ -12510,7 +12510,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
           head.insertAdjacentHTML('afterend',`
             <div class="slBannerCard slTrailBanner" id="slTrailHeroBanner">
               <div class="slBannerArtWrap">
-                <img src="login-banner.jpg" alt="Jornada do Caçador" class="slBannerArtImg" loading="lazy">
+                <img src="login-banner.webp" alt="Jornada do Caçador" class="slBannerArtImg" loading="lazy">
               </div>
               <div class="slBannerContent">
                 <div class="slSystemBadge">⚡ DUNGEON TRILHA · DISCIPLINAS DO PORTAL</div>
@@ -12595,7 +12595,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
         const bannerHtml=`
           <div class="slBannerCard slBossesBanner" id="slBossesRaidBanner">
             <div class="slBossesPosterWrap">
-              <img src="bancas-boss-banner.jpg" alt="Chefes das Bancas: AOCP, Cebraspe, FGV e IDECAN" class="slBossesPosterImg" loading="lazy">
+              <img src="bancas-boss-banner.webp" alt="Chefes das Bancas: AOCP, Cebraspe, FGV e IDECAN" class="slBossesPosterImg" loading="lazy">
             </div>
             <div class="slBannerContent">
               <div class="slSystemBadge">👑 MASMORRA DAS BANCAS · BOSS RAID</div>
@@ -13523,8 +13523,8 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
   setTimeout(purgeInvalidPedagogicalErrors,800);
 
   const STORY_BANNERS=[
-    {id:'solo',name:'Caçador',url:'./login-banner.jpg'},
-    {id:'boss',name:'Arena das Bancas',url:'./bancas-boss-banner.jpg'},
+    {id:'solo',name:'Caçador',url:'./login-banner.webp'},
+    {id:'boss',name:'Arena das Bancas',url:'./bancas-boss-banner.webp'},
     {id:'tactical',name:'Comando Tático',url:'./og-banner-1200x630.jpg'}
   ];
   window._selectedStoryBannerIdx=0;

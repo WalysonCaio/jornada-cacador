@@ -277,7 +277,7 @@ mark.hlPenalty{background:rgba(89,230,255,.2);color:#9beeff;padding:1px 5px;bord
 .loginGate{
   background:
     radial-gradient(circle at 50% 15%,rgba(14,34,58,.58) 0%,rgba(5,12,22,.92) 70%,#03070e 100%),
-    url('login-banner.jpg') center center / cover no-repeat!important;
+    url('login-banner.webp') center center / cover no-repeat!important;
   padding:clamp(10px,2.5vw,24px)!important;
 }
 .loginShell{
@@ -405,7 +405,7 @@ section.hero.slSystemHero {
   overflow: hidden;
   background:
     linear-gradient(105deg, rgba(6, 14, 28, 0.95) 0%, rgba(9, 22, 42, 0.89) 55%, rgba(25, 14, 52, 0.72) 100%),
-    url('login-banner.jpg') right 20% / cover no-repeat !important;
+    url('login-banner.webp') right 20% / cover no-repeat !important;
   border: 1px solid rgba(89, 230, 255, 0.42) !important;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5), inset 0 0 28px rgba(89, 230, 255, 0.08) !important;
 }
@@ -626,7 +626,7 @@ section.hero.slSystemHero {
   section.hero.slSystemHero {
     background:
       linear-gradient(180deg, rgba(6, 14, 28, 0.86) 0%, rgba(8, 18, 35, 0.95) 100%),
-      url('login-banner.jpg') center top / cover no-repeat !important;
+      url('login-banner.webp') center top / cover no-repeat !important;
   }
 
   .slBannerCard,

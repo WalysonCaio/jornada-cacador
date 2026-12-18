@@ -31,14 +31,14 @@
   ],
   "screenshots": [
     {
-      "src": "bancas-boss-banner.jpg",
+      "src": "bancas-boss-banner.webp",
       "sizes": "900x1612",
       "type": "image/jpeg",
       "form_factor": "narrow",
       "label": "Jornada do Caçador — Mobile Vertical"
     },
     {
-      "src": "login-banner.jpg",
+      "src": "login-banner.webp",
       "sizes": "1600x893",
       "type": "image/jpeg",
       "form_factor": "wide",
