@@ -2493,4 +2493,4 @@
   }, true);
 })();
 
-  try { setTimeout(() => { if (document.querySelector('#map.active')) renderAdaptiveScheduleAndHeatmap(); }, 180); } catch (_e) {}
+  setTimeout(() => { try { if (document.querySelector('#map.active') && typeof window.renderAdaptiveScheduleAndHeatmap === 'function') window.renderAdaptiveScheduleAndHeatmap(); } catch (_e) {} }, 180);
