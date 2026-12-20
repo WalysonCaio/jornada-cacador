@@ -4668,7 +4668,7 @@
       return `<div class="boaRespostaResolution"><div class="stepResolutionBlock concept"><b>${escText(keyDetails.label)}</b><p>Esta questão não gera acerto, erro, XP ou estatística de desempenho enquanto o gabarito estiver pendente.</p>${suggestion?`<p style="white-space:pre-line">${escText(suggestion)}</p>`:''}${interactive?'<button type="button" class="ghost small" id="reportQuestionIssueBtn">🚩 Validar / reportar gabarito</button>':''}</div></div>`;
     }
     const isCE=optsList.length===2&&/^certo$/i.test(String(optsList[0]||'').trim());
-    const correctIndex=Number(item.correct_index)||0;
+    const correctIndex=((item.correct_index)!==null&&(item.correct_index)!==undefined&&(item.correct_index)!==''&&Number.isInteger(Number(item.correct_index))?Number(item.correct_index):-1);
     const correctLetter=isCE?(correctIndex===0?'CERTO':'ERRADO'):String.fromCharCode(65+correctIndex);
     const chosenLetter=(Number.isInteger(chosenIndex)&&chosenIndex>=0)
       ?(isCE?(chosenIndex===0?'CERTO':'ERRADO'):String.fromCharCode(65+chosenIndex))
@@ -5358,7 +5358,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
     battle.answered=true;
     battle.blankCount=(battle.blankCount||0)+1;
     battle.streak=0;
-    const correct=Number(item.correct_index)||0;
+    const correct=((item.correct_index)!==null&&(item.correct_index)!==undefined&&(item.correct_index)!==''&&Number.isInteger(Number(item.correct_index))?Number(item.correct_index):-1);
     qa('[data-question-index]').find(b=>Number(b.dataset.questionIndex)===correct)?.classList.add('correct');
     qa('[data-question-index],[data-scissor-index]').forEach(b=>b.disabled=true);
     if(q('#skipQuestionBlankBtn'))q('#skipQuestionBlankBtn').disabled=true;
@@ -8024,7 +8024,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
       return `<article class="qItem"><div class="qHead"><b>QUESTÃO ${String(idx+1).padStart(2,'0')}</b><span>${escText(learningCategory(item.subject))} · ${escText(item.topic||'Geral')} · ${diff}</span></div><p class="qStmt">${escText(item.statement)}</p><div class="qOpts">${opts}</div></article>`;
     }).join('');
     const answerKeyHtml=selected.map((item,idx)=>{
-      const letter=String.fromCharCode(65+(Number(item.correct_index)||0));
+      const letter=(((item.correct_index)!==null&&(item.correct_index)!==undefined&&(item.correct_index)!==''&&Number.isInteger(Number(item.correct_index))?Number(item.correct_index):-1)>=0?String.fromCharCode(65+((item.correct_index)!==null&&(item.correct_index)!==undefined&&(item.correct_index)!==''&&Number.isInteger(Number(item.correct_index))?Number(item.correct_index):-1)):'—');
       const expLines=typeof window.splitInlineOptionExplanations==='function'?window.splitInlineOptionExplanations(item.explanation||item.options?.[item.correct_index]||''):[String(item.explanation||'')];return `<div class="ansItem"><b>${String(idx+1).padStart(2,'0')}: ${letter}</b> — <span>${expLines.map(l=>escText(l)).join('<br>')}</span></div>`;
     }).join('');
     w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Caderno de Questões — ${escText(campaignName)}</title><style>body{font:13.5px/1.5 Inter,Arial,sans-serif;color:#111d2c;max-width:840px;margin:28px auto;padding:0 16px}header{border-bottom:2px solid #0f2942;padding-bottom:12px;margin-bottom:18px;display:flex;justify-content:space-between;align-items:flex-end}h1{font-size:1.25rem;margin:0}.meta{font-size:.8rem;color:#4a6075}.qItem{break-inside:avoid;border:1px solid #d4e0ec;border-radius:8px;padding:12px 14px;margin-bottom:12px}.qHead{display:flex;justify-content:space-between;font-size:.78rem;color:#1d4f7a;border-bottom:1px solid #e6eef5;padding-bottom:5px;margin-bottom:8px}.qStmt{margin:0 0 9px;font-weight:600}.qOpts{display:grid;gap:5px}.opt{font-size:.92rem}.pageBreak{page-break-before:always;margin-top:32px;padding-top:16px;border-top:2px solid #0f2942}.ansItem{margin-bottom:8px;font-size:.86rem;break-inside:avoid}@media print{body{margin:12mm;max-width:none}.noPrint{display:none}}</style></head><body><div class="noPrint" style="margin-bottom:16px;padding:10px;background:#eef6fc;border-radius:8px;display:flex;justify-content:space-between;align-items:center"><span><b>Pronto para impressão ou Salvar como PDF</b> (${selected.length} questões + gabarito comentado)</span><button onclick="window.print()" style="padding:8px 16px;font-weight:bold;cursor:pointer">🖨️ Imprimir / Salvar PDF</button></div><header><div><h1>${escText(campaignName)} — Caderno de Prova</h1><div class="meta">Filtro: ${escText(subjectLabel)} · ${selected.length} questões</div></div><div class="meta">Data: ${new Date().toLocaleDateString('pt-BR')}</div></header>${questionsHtml}<section class="pageBreak"><h2>Gabarito Oficial e Resolução Passo a Passo</h2>${answerKeyHtml}</section></body></html>`);
@@ -11104,7 +11104,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
         }
       }catch{}
     }
-    const isCorrect=chosenIdx===Number(correctIdx??0);
+    const isCorrect=((correctIdx)!==null&&(correctIdx)!==undefined&&(correctIdx)!==''&&Number.isInteger(Number(correctIdx))?Number(correctIdx):-1)>=0&&chosenIdx===((correctIdx)!==null&&(correctIdx)!==undefined&&(correctIdx)!==''&&Number.isInteger(Number(correctIdx))?Number(correctIdx):-1);
     if(isCorrect)activeDuelSession.score++;
     activeDuelSession.answers.push({index:activeDuelSession.index,chosen:chosenIdx,correct:isCorrect,time_s:spent});
     activeDuelSession.lastChosenIdx=chosenIdx;activeDuelSession.lastIsCorrect=isCorrect;activeDuelSession.lastSpentS=spent;if(chosenIdx>=0&&typeof recordQuestionResult==='function')recordQuestionResult(curQ,isCorrect,chosenIdx);
@@ -11112,7 +11112,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
     qa('[data-duel-opt]').forEach(btn=>{
       const idx=Number(btn.dataset.duelOpt);
       btn.disabled=true;
-      if(idx===Number(correctIdx??0))btn.classList.add('correct');
+      if(((correctIdx)!==null&&(correctIdx)!==undefined&&(correctIdx)!==''&&Number.isInteger(Number(correctIdx))?Number(correctIdx):-1)>=0&&idx===((correctIdx)!==null&&(correctIdx)!==undefined&&(correctIdx)!==''&&Number.isInteger(Number(correctIdx))?Number(correctIdx):-1))btn.classList.add('correct');
       else if(idx===chosenIdx)btn.classList.add('wrong');
     });
 
@@ -13801,7 +13801,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
       const itemsHtml=duel.questions.map((qItem,idx)=>{
         const ans=ansByIdx.get(idx);
         const chosenIdx=ans&&Number.isInteger(ans.chosen)?ans.chosen:-1;
-        const correctIdx=Number(qItem.correct_index)||0;
+        const correctIdx=((qItem.correct_index)!==null&&(qItem.correct_index)!==undefined&&(qItem.correct_index)!==''&&Number.isInteger(Number(qItem.correct_index))?Number(qItem.correct_index):-1);
         const ok=chosenIdx===correctIdx;
         if(!ok)wrongDuelQs.push(qItem);
         const spentS=ans?.time_s||0;
