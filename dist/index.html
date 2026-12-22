@@ -3421,7 +3421,7 @@ async function sendAssistant(){
 }
 function render(){
   normalizeCampaigns();
-  if(!state.campaigns.length){const d=document.getElementById('campaignDialog');if(d&&!d.open&&typeof d.showModal==='function')d.showModal();}
+  if(!state.campaigns.length&&document.getElementById('loginGate')?.hidden){const d=document.getElementById('campaignDialog');if(d&&!d.open&&typeof d.showModal==='function')d.showModal();}
   dedupeDailyHistory();
   renderCampaigns();
   renderHero();
