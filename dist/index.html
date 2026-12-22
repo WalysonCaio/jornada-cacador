@@ -1167,94 +1167,6 @@ body.lightAppTheme #study>.studyTabs,body.lightPaperMode #study>.studyTabs{backg
   :has(> .studyTab){grid-template-columns:repeat(2,minmax(0,1fr))!important;}
 }
 </style>
-<style id="jc-r240-mobile-layout">
-/* r240: responsividade do topo no celular + treino rápido por banca */
-@media (max-width:720px){
-  /* Topo compacto: brand à esquerda + ícones à direita na MESMA linha; cronômetro/XP embaixo */
-  .top{
-    display:flex!important;
-    flex-wrap:wrap!important;
-    align-items:center!important;
-    justify-content:space-between!important;
-    gap:8px 10px!important;
-    padding:10px 12px!important;
-    border-radius:16px!important;
-  }
-  .top > .brand{
-    flex:1 1 auto!important;
-    min-width:0!important;
-    display:flex!important;
-    align-items:center!important;
-    gap:8px!important;
-    order:1!important;
-  }
-  .top > .brand h1{
-    font-size:.92rem!important;
-    line-height:1.15!important;
-    white-space:nowrap!important;
-    overflow:hidden!important;
-    text-overflow:ellipsis!important;
-  }
-  .top > .accountArea{
-    flex:0 0 auto!important;
-    display:flex!important;
-    align-items:center!important;
-    justify-content:flex-end!important;
-    gap:6px!important;
-    margin-left:auto!important;
-    width:auto!important;
-    order:2!important;
-  }
-  .top > :not(.brand):not(.accountArea){
-    order:3!important;
-    flex:1 1 100%!important;
-    max-width:100%!important;
-    display:flex!important;
-    align-items:center!important;
-    justify-content:space-between!important;
-    gap:8px!important;
-  }
-  .top .bellButton,.top #accountBtn{
-    min-width:36px!important;
-    min-height:36px!important;
-    width:36px!important;
-    height:36px!important;
-    padding:0!important;
-  }
-
-  /* Treino rápido por banca: reduz bordas aninhadas e alinha bancas em 2 colunas */
-  #questionsQuickPractice{
-    padding:10px 8px!important;
-    margin-left:-4px!important;
-    margin-right:-4px!important;
-    border-radius:14px!important;
-  }
-  #quickBoaRespostaBar{
-    padding:12px 10px!important;
-    margin-top:8px!important;
-    border-radius:12px!important;
-  }
-  #quickBoaRespostaBar [class*="board"],
-  #quickBoaRespostaBar > div:has(> button[data-board]),
-  #quickBoaRespostaBar > div:has(> button[data-quick-board]){
-    display:grid!important;
-    grid-template-columns:repeat(2,minmax(0,1fr))!important;
-    gap:8px!important;
-  }
-  #quickBoaRespostaBar button[data-board],
-  #quickBoaRespostaBar button[data-quick-board]{
-    width:100%!important;
-    min-width:0!important;
-    justify-content:center!important;
-    text-align:center!important;
-    padding:9px 8px!important;
-    font-size:.78rem!important;
-    white-space:nowrap!important;
-    overflow:hidden!important;
-    text-overflow:ellipsis!important;
-  }
-}
-</style>
 </head>
 <body>
   <a href="#today" class="skipToMainLink" style="position:absolute;left:-9999px;top:8px;z-index:9999;padding:10px 16px;background:#38bdf8;color:#04101c;font-weight:900;border-radius:8px" onfocus="this.style.left='12px'" onblur="this.style.left='-9999px'">Pular para o conteúdo principal</a>
@@ -5596,5 +5508,174 @@ button#openTextStudyModalBtn {
 </style>
 
 <script src="jc-highlighter.js" defer></script>
+<style id="jc-r241-mobile-layout">
+/* r241: grid exato no topo mobile + .quickBoardPills 2x3 */
+@media (max-width:720px){
+  /* Topo: Linha 1 = marca à esquerda + controles da conta à direita (sem quebra); Linha 2 = timer + XP */
+  header.top{
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) auto!important;
+    align-items:center!important;
+    gap:8px 8px!important;
+    padding:10px 11px!important;
+    border-radius:16px!important;
+    box-sizing:border-box!important;
+  }
+  header.top > .brand{
+    grid-column:1!important;
+    grid-row:1!important;
+    display:flex!important;
+    align-items:center!important;
+    gap:8px!important;
+    min-width:0!important;
+    max-width:100%!important;
+    margin:0!important;
+    flex:none!important;
+  }
+  header.top > .brand img{
+    width:32px!important;
+    height:32px!important;
+    flex:0 0 32px!important;
+    border-radius:9px!important;
+  }
+  header.top > .brand > div{
+    min-width:0!important;
+    flex:1 1 auto!important;
+    overflow:hidden!important;
+  }
+  header.top > .brand .eyebrow{
+    display:none!important;
+  }
+  header.top > .brand .brandName{
+    font-size:.90rem!important;
+    line-height:1.15!important;
+    font-weight:800!important;
+    margin:0!important;
+    white-space:nowrap!important;
+    overflow:hidden!important;
+    text-overflow:ellipsis!important;
+  }
+  header.top > .brand #campaignBtn{
+    display:block!important;
+    max-width:100%!important;
+    font-size:.72rem!important;
+    line-height:1.2!important;
+    padding:1px 0 0!important;
+    white-space:nowrap!important;
+    overflow:hidden!important;
+    text-overflow:ellipsis!important;
+    text-align:left!important;
+  }
+  header.top > .accountArea{
+    grid-column:2!important;
+    grid-row:1!important;
+    display:inline-flex!important;
+    flex-direction:row!important;
+    flex-wrap:nowrap!important;
+    align-items:center!important;
+    justify-content:flex-end!important;
+    gap:5px!important;
+    margin:0!important;
+    padding:0!important;
+    width:auto!important;
+    border:0!important;
+    flex:none!important;
+  }
+  header.top .accountArea .syncDot{
+    width:8px!important;
+    height:8px!important;
+    margin:0 1px 0 0!important;
+    flex:0 0 8px!important;
+  }
+  header.top .accountArea .bellButton,
+  header.top .accountArea #accountBtn{
+    width:34px!important;
+    min-width:34px!important;
+    max-width:34px!important;
+    height:34px!important;
+    min-height:34px!important;
+    padding:0!important;
+    margin:0!important;
+    border-radius:10px!important;
+    display:inline-grid!important;
+    place-items:center!important;
+    flex:0 0 34px!important;
+  }
+  header.top .accountArea #headerLogoutBtn{
+    height:34px!important;
+    min-height:34px!important;
+    padding:0 8px!important;
+    margin:0!important;
+    font-size:.72rem!important;
+    line-height:1!important;
+    border-radius:10px!important;
+    white-space:nowrap!important;
+    display:inline-flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    flex:0 0 auto!important;
+  }
+  header.top .accountArea #headerLogoutBtn[hidden],
+  header.top .accountArea #installBtn[hidden]{
+    display:none!important;
+  }
+  header.top .accountArea #installBtn{
+    height:34px!important;
+    min-height:34px!important;
+    padding:0 8px!important;
+    font-size:.72rem!important;
+    border-radius:10px!important;
+    white-space:nowrap!important;
+  }
+  /* Qualquer 3º bloco injetado no header (cronômetro + XP) vai para a Linha 2 inteira */
+  header.top > :not(.brand):not(.accountArea){
+    grid-column:1 / -1!important;
+    grid-row:2!important;
+    width:100%!important;
+    max-width:100%!important;
+    min-width:0!important;
+    margin:2px 0 0!important;
+    padding:8px 0 0!important;
+    border-top:1px solid rgba(148,163,184,.16)!important;
+    box-sizing:border-box!important;
+  }
+
+  /* Treino rápido por banca: reduz bordas aninhadas e organiza as 6 bancas em grade 2x3 */
+  #questionsQuickPractice{
+    padding:10px 8px!important;
+    border-radius:14px!important;
+  }
+  #quickBoaRespostaBar,
+  .quickBoaRespostaBox{
+    padding:12px 10px!important;
+    margin-top:8px!important;
+    border-radius:12px!important;
+    box-sizing:border-box!important;
+  }
+  .quickBoardPills{
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    gap:7px!important;
+    width:100%!important;
+    margin:10px 0 12px!important;
+  }
+  .quickBoardPill{
+    width:100%!important;
+    min-width:0!important;
+    margin:0!important;
+    padding:9px 6px!important;
+    font-size:.76rem!important;
+    line-height:1.15!important;
+    display:inline-flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    text-align:center!important;
+    white-space:nowrap!important;
+    overflow:hidden!important;
+    text-overflow:ellipsis!important;
+    box-sizing:border-box!important;
+  }
+}
+</style>
 </body>
 </html>
