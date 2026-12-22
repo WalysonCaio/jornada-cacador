@@ -11276,7 +11276,7 @@ Uma validação pessoal não transforma a resposta em gabarito oficial.`, '');
       const qDiff=normalizedDifficulty(curQ);
       const diffBadge={facil:'🟢 Fácil',medio:'🟡 Média',dificil:'🔴 Difícil'}[qDiff]||'🟡 Média';
       const wasAnswered=Boolean(activeDuelSession.answered);
-      const cIdx=Number(curQ.correct_index??0);
+      const rawCIdx=curQ.correct_index;const cIdx=(rawCIdx!==null&&rawCIdx!==undefined&&rawCIdx!==''&&Number.isInteger(Number(rawCIdx)))?Number(rawCIdx):-1;
       const uIdx=activeDuelSession.lastChosenIdx;
       root.innerHTML=`
         <div class="duelPlayStage">

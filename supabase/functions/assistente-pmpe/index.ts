@@ -713,7 +713,7 @@ Disciplina: ${moldQuestion.subject || subject}. Assunto: ${moldQuestion.topic ||
 QUESTÃO-MOLDE ORIGINAL:
 Enunciado: ${moldQuestion.statement}
 Alternativas: ${JSON.stringify(moldQuestion.options)}
-Gabarito da molde: ${moldQuestion.options?.[Number(moldQuestion.correct_index) || 0] || ""}
+Gabarito da molde: ${(Number.isInteger(Number(moldQuestion.correct_index)) ? (moldQuestion.options?.[Number(moldQuestion.correct_index)] || "") : "")}
 Explicação base: ${moldQuestion.explanation || ""}
 ${payload.student_error_context ? `DIAGNÓSTICO DO ALUNO NA QUESTÃO-MOLDE: ${String(payload.student_error_context).slice(0, 600)}` : ""}
 
