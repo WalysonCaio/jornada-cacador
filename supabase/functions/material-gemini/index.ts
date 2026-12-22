@@ -1231,7 +1231,7 @@ function sanitizeQuestions(value: unknown, fallbackTopic: string) {
     const key = JSON.stringify([statement.toLocaleLowerCase("pt-BR"), normalizedOptions]);
     // Descarta questões sobre capas, nomes de professores, agradecimentos, estrutura de páginas ou marcas d'água
     const noiseCheck = `${statement} ${options.join(" ")} ${explanation}`.toLocaleLowerCase("pt-BR");
-    if (/@prof|gratid[aã]o|pouca densidade conceitual|nome do professor|marca d['’]água|aparenta ser uma capa|bloco textual|nestas p[aá]ginas espec[ií]ficas|quais p[aá]ginas comp[oõ]em|com base exclusivamente nas p[aá]ginas|documento fornecido|material fornecido|o que se observa no conte[uú]do textual|dados de identifica[cç][aã]o pessoal/i.test(noiseCheck)) continue;
+    if (/@prof|gratid[aã]o|pouca densidade conceitual|nome do professor|marca d['’]água|aparenta ser uma capa|bloco textual|nestas p[aá]ginas espec[ií]ficas|quais p[aá]ginas comp[oõ]em|com base exclusivamente nas p[aá]ginas|documento fornecido|material fornecido|o que se observa no conte[uú]do textual|dados de identifica[cç][aã]o pessoal|banca\s*:|\bprova\s*:|[óo]rg[aã]o\s*:/i.test(noiseCheck)) continue;
     if (statement.length < 10 || options.length < 2 || options.length > 5 || options.some((option: string) => option.length < 1)) continue;
     if (new Set(normalizedOptions).size !== options.length || !Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex >= options.length) continue;
     if (explanation.length < 8 || seen.has(key)) continue;

@@ -53,7 +53,7 @@
   };
 
   const getState = () => (typeof state === 'object' && state ? state : (window.state || {}));
-  const getCampaignId = () => getState().activeCampaignId || 'pmpe';
+  const getCampaignId = () => getState().activeCampaignId || '';
   const getActiveCampaign = () => {
     try {
       if (typeof activeCampaign === 'function') return activeCampaign();
@@ -777,7 +777,7 @@
     if (!mapView) return;
     const st = getState();
     const camp = getActiveCampaign();
-    const examDateStr = camp?.examDate || camp?.exam_date || '2027-02-21';
+    const examDateStr = camp?.examDate || camp?.exam_date || (camp?.id === 'pmpe' ? '2027-02-21' : todayKey());
     const todayStr = todayKey();
     const today = new Date(`${todayStr}T00:00:00`);
     const examDate = new Date(`${examDateStr}T00:00:00`);

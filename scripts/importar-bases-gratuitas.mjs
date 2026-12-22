@@ -97,9 +97,12 @@ async function main() {
   const allUnique = [...baseQuestions, ...collected];
   writeFileSync(`${outDir}/lote-bases-gratuitas.json`, JSON.stringify(allUnique, null, 2), "utf8");
 
-  const sqlRows = allUnique.map(q => {
+  const temGabaritoValido = q => { const v = q.correct_index; if (v === null || v === undefined || v === '' || typeof v === 'boolean') return false; const n = Number(v); return Number.isInteger(n) && n >= 0 && n < (Array.isArray(q.options) ? q.options.length : 0); };
+  const semGabarito = allUnique.filter(q => !temGabaritoValido(q));
+  if (semGabarito.length) console.warn(`Ignoradas ${semGabarito.length} questões sem gabarito válido (não serão gravadas como letra A).`);
+  const sqlRows = allUnique.filter(temGabaritoValido).map(q => {
     const fp = sqlEsc(normalizeFingerprint(q.statement));
-    return `  ('${fp}', '${sqlEsc(q.subject)}', '${sqlEsc(q.topic)}', '${sqlEsc(q.board)}', '${sqlEsc(q.difficulty || "medio")}', 'oficial', '${sqlEsc(q.statement)}', '${sqlEsc(JSON.stringify(q.options))}'::jsonb, ${Number(q.correct_index) || 0}, '${sqlEsc(q.explanation || "")}')`;
+    return `  ('${fp}', '${sqlEsc(q.subject)}', '${sqlEsc(q.topic)}', '${sqlEsc(q.board)}', '${sqlEsc(q.difficulty || "medio")}', 'oficial', '${sqlEsc(q.statement)}', '${sqlEsc(JSON.stringify(q.options))}'::jsonb, ${Number(q.correct_index)}, '${sqlEsc(q.explanation || "")}')`;
   });
 
   const sql = [
