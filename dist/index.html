@@ -5649,6 +5649,77 @@ button#openTextStudyModalBtn {
   }
 }
 </style>
+<style id="jc-r247-mobile-fixes">
+/* r247: corrige overflow em .quickBoardPills (360px) e alvos < 44px restantes no mobile */
+@media (max-width:720px), (pointer:coarse){
+  /* 4 botões de modalidade do cronômetro (Teoria, Lei, Quest., Rev.) */
+  html body button[data-estudei-cat]{
+    min-height:44px!important;
+    padding:6px 4px!important;
+    box-sizing:border-box!important;
+  }
+  /* Pílulas de banca do Treino Rápido */
+  html body .quickBoardPill{
+    min-height:44px!important;
+    box-sizing:border-box!important;
+  }
+  /* Barra flutuante do marca-texto mais confortável no toque */
+  html body .jc-hl-dot{
+    width:28px!important;
+    height:28px!important;
+  }
+  html body .jc-hl-del{
+    min-height:32px!important;
+    padding:4px 10px!important;
+  }
+}
+@media (max-width:720px){
+  /* Impede .quickBoardPills de expandir o card além de 100% em 360px */
+  html body .questionTrainer,
+  html body #questionsQuickPractice,
+  html body #quickBoaRespostaBar,
+  html body .quickBoaRespostaBox{
+    width:100%!important;
+    max-width:100%!important;
+    min-width:0!important;
+    box-sizing:border-box!important;
+    overflow-x:hidden!important;
+  }
+  html body .quickBoaRespostaBox{
+    grid-template-columns:minmax(0,1fr)!important;
+    padding:10px 8px!important;
+  }
+  html body .quickBoaRespostaBox > *{
+    min-width:0!important;
+    max-width:100%!important;
+    box-sizing:border-box!important;
+  }
+  html body .quickBoardPills{
+    width:100%!important;
+    max-width:100%!important;
+    min-width:0!important;
+    padding:2px 0 4px!important;
+    gap:6px!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    box-sizing:border-box!important;
+    overflow:hidden!important;
+  }
+  html body .quickBoardPill{
+    width:100%!important;
+    max-width:100%!important;
+    min-width:0!important;
+    padding:8px 5px!important;
+    font-size:.74rem!important;
+  }
+  /* Melhora a organização do header.top em 360px (mantendo 44px em todos os controles) */
+  html body header.top .accountArea{
+    gap:6px!important;
+  }
+  html body header.top .accountArea #headerLogoutBtn{
+    padding:0 9px!important;
+  }
+}
+</style>
 <script id="jc-r244-google-oauth">
 (function(){
   const SB_URL='https://jybislbbblyjsrcdegjt.supabase.co';

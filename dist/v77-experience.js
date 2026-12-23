@@ -16667,8 +16667,6 @@ body.lightAppTheme .hero .metric span,
     const isCE = Array.isArray(finalOptions) && finalOptions.length === 2 && /^certo$/i.test(String(finalOptions[0] || '').trim());
     if (isCE) return exp;
 
-    const newCorrectLetter = String.fromCharCode(65 + (Number(finalCorrectIndex) || 0));
-
     // Se houver mapa de permutação de letras (ex.: A->C, C->A), aplica substituição simultânea nas marcações de alternativas
     if (letterMap && letterMap.size > 0) {
       exp = exp.replace(

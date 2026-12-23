@@ -27,13 +27,14 @@
 
   function isAllowedContainer(node){
     const el=node?.nodeType===1?node:node?.parentElement;
-    if(!el||el.closest('input,textarea,select,button,.jc-hl-bar,dialog[open] #accountDialog'))return null;
+    if(!el||el.closest('input,textarea,select,.jc-hl-bar,#accountDialog'))return null;
+    if(el.closest('button')&&!el.closest('#questionOptions'))return null;
     const scope=el.closest(
-      '#laws,#study,.lawBlock,.law-card,.law-article,.lawReader,.questionCard,.question-card,.qCard,#questionBody,#questionPanel,#qStatement,#qOptions,[data-law-block],[data-question-id],#report'
+      '#laws,#study,.lawBlock,.law-card,.law-article,.lawReader,.questionCard,.question-card,.qCard,#questionDialog,#questionText,#questionOptions,.qStatementCard,#questionBody,#questionPanel,#qStatement,#qOptions,[data-law-block],[data-question-id],#report'
     );
     if(!scope)return null;
     // Ignora barras de filtro/navegação
-    if(el.closest('.studyTab,.jc-comm-filter-bar,.localDbBar,nav,.jcSideNav,.topbar,header,footer'))return null;
+    if(el.closest('.studyTab,.jc-comm-filter-bar,.localDbBar,nav,.jcSideNav,.topbar,header,footer,.qModalTopHeader,.qModalFooterBar'))return null;
     return scope;
   }
 
@@ -102,8 +103,12 @@
     return bar;
   }
 
-  function showBarAt(rect,showDeleteOnly){
+  function showBarAt(rect,showDeleteOnly,anchorNode){
     const b=ensureBar();
+    // Garante que a barra apareça acima de <dialog> aberto no top-layer (ex.: #questionDialog)
+    const openDialog=anchorNode?.nodeType===1?anchorNode.closest('dialog[open]'):anchorNode?.parentElement?.closest?.('dialog[open]');
+    const targetParent=openDialog||document.body;
+    if(b.parentNode!==targetParent)targetParent.appendChild(b);
     const del=b.querySelector('.jc-hl-del');
     const dots=b.querySelectorAll('.jc-hl-dot');
     dots.forEach((d)=>d.style.display=showDeleteOnly?'none':'inline-block');
@@ -219,7 +224,7 @@
   function scheduleRestore(){
     if(_restoreTimer)clearTimeout(_restoreTimer);
     _restoreTimer=setTimeout(()=>{
-      const targets=document.querySelectorAll('#laws.active,#study.active,#report.active');
+      const targets=document.querySelectorAll('#laws.active,#study.active,#report.active,#questionDialog[open]');
       targets.forEach((t)=>restoreHighlightsIn(t));
     },320);
   }
@@ -239,7 +244,7 @@
         activeMark=null;
         activeRange=range.cloneRange();
         activeText=text;
-        showBarAt(rect,false);
+        showBarAt(rect,false,range.commonAncestorContainer);
       },20);
     });
 
@@ -256,7 +261,7 @@
         activeMark=null;
         activeRange=range.cloneRange();
         activeText=text;
-        showBarAt(rect,false);
+        showBarAt(rect,false,range.commonAncestorContainer);
       },120);
     });
 
@@ -265,7 +270,7 @@
       if(mark){
         e.stopPropagation();
         activeMark=mark;
-        showBarAt(mark.getBoundingClientRect(),true);
+        showBarAt(mark.getBoundingClientRect(),true,mark);
         return;
       }
       if(bar&&!bar.contains(e.target)){
