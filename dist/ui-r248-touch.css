@@ -1,0 +1,25 @@
+/* r248 — alvos de toque de 44 px nos pontos que ainda estavam menores.
+   Só em telas até 719 px ou em dispositivos de toque. Não altera o desktop. */
+@media (max-width: 719px), (pointer: coarse) {
+  button[data-cycle-pick-subj] {
+    min-height: 44px !important;
+  }
+  .loginLegalLinks a,
+  #cookieConsentBanner a,
+  .cookieBannerText a,
+  [id^="cookieBanner"] a {
+    display: inline-flex !important;
+    align-items: center;
+    min-height: 44px !important;
+    padding: 0 6px;
+  }
+  #cookieConsentBanner button,
+  .cookieBannerActions button,
+  [id^="cookieBanner"] button,
+  #acceptCookieBannerBtn {
+    min-height: 44px !important;
+  }
+  .localDbBar button {
+    min-height: 44px !important;
+  }
+}
