@@ -27,9 +27,9 @@ const INCIDENCE_ONLY_LINE_RE = /^(?:(?:n[ií]vel\s+de\s+)?incid[eê]ncia\s*:?\s*
 const LEGEND_OR_CHECKLIST_LINE_RE = /^(?:cai\s+muito.*|cai\s+com\s+frequ[eê]ncia.*|dificilmente\s+cai.*|incid[eê]ncia\s+(?:alta|m[eé]dia|media|baixa).*|as\s+ma\s*t[eé]rias\s+foram\s+organizadas.*|para\s+tornar\s+o\s+estudo\s+mais\s+pr[aá]tico.*|poss[ií]vel\s+identificar\s+rapidamente.*|definir\s+prioridades\s+de\s+revis[aã]o.*|aprendizado|\(somente\s+para\s+a?\s*prova\s+discursiva\)|checklist|s\s*i\s*m\s*u\s*l\s*a\s*d\s*o\s*s.*|acompanhe\s+sua\s+evolu[cç][aã]o.*|__\/__.*|anota[cç][oõ]es\s*:?|(?:0?\d\s+){3,}.*)$/i;
 const TABLE_CHROME_LINE_RE = /^(leitura|-?\s*letra|da\s+lei|letra\s+de\s+lei|leitura\s*-?\s*letra\s+d[ae]\s+lei|quest[oõ]|es|quest[oõ]es|acerto|s\s*\(\%\).*|acertos?\s*(?:\(\%\))?.*|tempo|revis[aã]|o|revis[aã]o|teoria|resumo|videoaula|pdf|status|conclu[ií]do|\(\%\)|incid[eê]ncia)$/i;
 
-const GENERIC_SUBJECT = /^(edital(\s+verticalizado|\s+do\s+concurso|\s+de\s+abertura|\s+esquematizado|\s+sintetizado|\s+n[ºo°]?\s*[\d\/.-]+)?.*|ciclo\s*\d+.*|conte[uú]do(s)?\s*program[aá]tico(s)?|conhecimentos?\s*(gerais|b[aá]sicos|espec[ií]ficos|complementares|t[eé]cnicos|profissionais)?|objetos?\s*de\s*avalia[cç][aã]o|disciplinas?|mat[eé]rias?|programa(s)?|anexo\s*[ivxlcdm\d]*.*|bloco\s*[ivxlcdm\d]*.*|m[oó]dulo\s*[ivxlcdm\d]*.*|parte\s*[ivxlcdm\d]*.*|geral|comum\s+a\s+todos.*|cargo\s*\d*.*|pol[ií]cia\s*(penal|militar|civil|federal|rodovi[aá]ria|cient[ií]fica|legislativa|judicial).*|corpo\s+de\s+bombeiros.*|guarda\s+(municipal|civil).*|agente\s+(penitenci[aá]rio|de\s+pol[ií]cia|socioeducativo).*|soldado.*|oficial.*|pm\s*pe.*|pp\s*pe.*|pc\s*pe.*|cbm\s*pe.*|prf.*|pf.*)$/i;
+const GENERIC_SUBJECT = /^(edital(\s+verticalizado|\s+do\s+concurso|\s+de\s+abertura|\s+esquematizado|\s+sintetizado|\s+n[ºo°]?\s*[\d\/.-]+)?.*|ciclo\s*\d+.*|conte[uú]do(s)?\s*program[aá]tico(s)?|conhecimentos?\s*(gerais|b[aá]sicos|espec[ií]ficos|complementares|t[eé]cnicos|profissionais)?|objetos?\s*de\s*avalia[cç][aã]o|disciplinas?|mat[eé]rias?|programa(s)?|anexo\s*[ivxlcdm\d]*.*|bloco\s*[ivxlcdm\d]*.*|m[oó]dulo\s*[ivxlcdm\d]*.*|parte\s*[ivxlcdm\d]*.*|geral|comum\s+a\s+todos.*|cargo\s*\d*.*|pol[ií]cia\s*(penal|militar|civil|federal|rodovi[aá]ria|cient[ií]fica|legislativa|judicial).*|corpo\s+de\s+bombeiros.*|guarda\s+(municipal|civil).*|agente\s+(penitenci[aá]rio|de\s+pol[ií]cia|socioeducativo).*|soldado.*|oficial.*|pm\s*pe.*|pp\s*pe.*|pc\s*pe.*|cbm\s*pe.*|pm\s*ba.*|pp\s*ba.*|pc\s*ba.*|cbm\s*ba.*|prf.*|pf.*)$/i;
 
-export const KNOWN_SUBJECT_HEADER_RE = /^(?:disciplina\s*:\s*|mat[eé]ria\s*:\s*)?(?:[ivxlcdm\d]{1,4}\s*[.\-–—)]\s*)?(l[ií]ngua\s+portuguesa|portugu[eê]s|interpreta[cç][aã]o\s+de\s+textos?|reda[cç][aã]o(\s+oficial|\s+discursiva)?|[eé]tica(\s+no\s+servi[cç]o\s+p[uú]blico|\s+na\s+administra[cç][aã]o\s+p[uú]blica|\s+p[uú]blica|\s+e\s+cidadania)?|racioc[ií]nio\s+l[oó]gico(\s*[-e/]\s*matem[aá]tico|\s+quantitativo)?|matem[aá]tica(\s+financeira|\s+b[aá]sica|\s+e\s+racioc[ií]nio\s+l[oó]gico)?|estat[ií]stica|(no[cç][oõ]es\s+de\s+)?inform[aá]tica|tecnologia\s+da\s+informa[cç][aã]o(\s+e\s+comunica[cç][aã]o)?|atualidades(\s*\(.*\)|\s+e\s+conhecimentos\s+gerais)?|conhecimentos\s+regionais.*|hist[oó]ria(\s+de\s+pernambuco|\s+do\s+brasil|\s+geral)?|geografia(\s+de\s+pernambuco|\s+do\s+brasil|\s+geral)?|(no[cç][oõ]es\s+de\s+)?direito\s+(constitucional|administrativo|penal(\s+militar)?|processual\s+penal(\s+militar)?|militar|civil|processual\s+civil|tribut[aá]rio|previdenci[aá]rio|eleitoral|do\s+trabalho|ambiental|financeiro|empresarial|consumidor|internacional|humanos).*|direitos?\s+humanos(\s+e\s+participa[cç][aã]o\s+social|\s+e\s+cidadania|\s+e\s+legisla[cç][aã]o.*)?|legisla[cç][aã]o\s+(estadual|especial|extravagante|institucional|penal(\s+especial)?|espec[ií]fica|municipal|de\s+tr[aâ]nsito|aplicada|pertinente|penitenci[aá]ria|do\s+sistema\s+prisional).*|leis?\s+(especiais|extravagantes|penais\s+especiais).*|(?:no[cç][oõ]es\s+de\s+)?execu[cç][aã]o\s+penal.*|(?:no[cç][oõ]es\s+de\s+)?direito\s+penitenci[aá]rio.*|estatuto.*|criminologia|(no[cç][oõ]es\s+de\s+)?criminologia|(no[cç][oõ]es\s+de\s+)?medicina\s+legal|(no[cç][oõ]es\s+de\s+)?administra[cç][aã]o(\s+p[uú]blica|\s+geral|\s+financeira\s+e\s+or[cç]ament[aá]ria)?|afo|arquivologia|(no[cç][oõ]es\s+de\s+)?arquivologia|contabilidade(\s+geral|\s+p[uú]blica)?|economia|conhecimentos\s+banc[aá]rios(\s+.*)?|legisla[cç][aã]o\s+banc[aá]ria(\s+.*)?|legisla[cç][aã]o\s+pr[oó]pria(\s*[-–—]?\s*.*)?|atualidades\s+(do\s+)?mercado\s+financeiro(\s+.*)?|vendas\s+e\s+negocia[cç][aã]o|atendimento\s+(banc[aá]rio|ao\s+p[uú]blico)|l[ií]ngua\s+(inglesa|espanhola|estrangeira).*|ingl[eê]s|espanhol|f[ií]sica|qu[ií]mica|biologia|anatomia\s+humana|primeiros\s+socorros|defesa\s+civil)$/i;
+export const KNOWN_SUBJECT_HEADER_RE = /^(?:disciplina\s*:\s*|mat[eé]ria\s*:\s*)?(?:[ivxlcdm\d]{1,4}(?:\.\d{1,2})?\s*[.\-–—)]?\s*)?(l[ií]ngua\s+portuguesa|portugu[eê]s|interpreta[cç][aã]o\s+de\s+textos?|reda[cç][aã]o(\s+oficial|\s+discursiva)?|[eé]tica(\s+no\s+servi[cç]o\s+p[uú]blico|\s+na\s+administra[cç][aã]o\s+p[uú]blica|\s+p[uú]blica|\s+e\s+cidadania)?|racioc[ií]nio\s+l[oó]gico(\s*[-e/]\s*matem[aá]tico|\s+quantitativo)?|matem[aá]tica(\s+financeira|\s+b[aá]sica|\s+e\s+racioc[ií]nio\s+l[oó]gico)?|estat[ií]stica|(no[cç][oõ]es\s+de\s+)?inform[aá]tica|tecnologia\s+da\s+informa[cç][aã]o(\s+e\s+comunica[cç][aã]o)?|atualidades(\s*\(.*\)|\s+e\s+conhecimentos\s+gerais)?|conhecimentos\s+regionais.*|realidade\s+[eé]tnica.*|hist[oó]ria(\s+de\s+pernambuco|\s+do\s+brasil|\s+geral)?|geografia(\s+de\s+pernambuco|\s+do\s+brasil|\s+geral)?|(no[cç][oõ]es\s+de\s+)?direito\s+(constitucional|administrativo|penal(\s+militar)?|processual\s+penal(\s+militar)?|militar|civil|processual\s+civil|tribut[aá]rio|previdenci[aá]rio|eleitoral|do\s+trabalho|ambiental|financeiro|empresarial|consumidor|internacional|humanos).*|direitos?\s+humanos(\s+e\s+participa[cç][aã]o\s+social|\s+e\s+cidadania|\s+e\s+legisla[cç][aã]o.*)?|legisla[cç][aã]o\s+(estadual|especial|extravagante|institucional|penal(\s+especial)?|espec[ií]fica|municipal|de\s+tr[aâ]nsito|aplicada|pertinente|penitenci[aá]ria|do\s+sistema\s+prisional).*|c[oó]digo\s+de\s+tr[aâ]nsito.*|ctb|leis?\s+(especiais|extravagantes|penais\s+especiais).*|(?:no[cç][oõ]es\s+de\s+)?execu[cç][aã]o\s+penal.*|(?:no[cç][oõ]es\s+de\s+)?direito\s+penitenci[aá]rio.*|estatuto.*|criminologia|(no[cç][oõ]es\s+de\s+)?criminologia|(no[cç][oõ]es\s+de\s+)?medicina\s+legal|(no[cç][oõ]es\s+de\s+)?administra[cç][aã]o(\s+p[uú]blica|\s+geral|\s+financeira\s+e\s+or[cç]ament[aá]ria)?|afo|arquivologia|(no[cç][oõ]es\s+de\s+)?arquivologia|contabilidade(\s+geral|\s+p[uú]blica)?|economia|conhecimentos\s+banc[aá]rios(\s+.*)?|legisla[cç][aã]o\s+banc[aá]ria(\s+.*)?|legisla[cç][aã]o\s+pr[oó]pria(\s*[-–—]?\s*.*)?|atualidades\s+(do\s+)?mercado\s+financeiro(\s+.*)?|vendas\s+e\s+negocia[cç][aã]o|atendimento\s+(banc[aá]rio|ao\s+p[uú]blico)|l[ií]ngua\s+(inglesa|espanhola|estrangeira).*|ingl[eê]s|espanhol|f[ií]sica|qu[ií]mica|biologia|anatomia\s+humana|primeiros\s+socorros|defesa\s+civil|igualdade\s+racial(\s+e\s+de\s+g[eê]nero)?)\s*:?\s*$/i;
 
 export function isGenericSubjectName(value: unknown, campaignName = "", docTitle = ""): boolean {
   const s = normalizeSearch(value).replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -1300,7 +1300,10 @@ ANÁLISE POR TRECHOS:
 - Extraia TODAS as disciplinas e TODOS os tópicos de conteúdo programático que aparecem neste trecho, sem omitir nenhuma matéria e sem parar na primeira tabela.
 - Se o trecho só tiver regras administrativas, devolva {"meta":{"document_kind":"edital_oficial","classification_reason":"Trecho sem conteúdo programático","detected_scope":"","confidence":0.5,"warnings":[]},"topics":[]}.
 - Se uma disciplina começar no trecho anterior ou continuar no seguinte, use o nome exato da disciplina como aparece e extraia apenas os itens presentes aqui.
-- Mantenha cada item completo e literal; não resuma listas nem junte vários itens em um só.${position > 0 ? `
+- Mantenha cada item completo e literal; não resuma listas nem junte vários itens em um só.
+- Trate "CONHECIMENTOS ESPECÍFICOS" apenas como título de bloco, NUNCA como disciplina: use o nome real de cada disciplina abaixo dele (ex.: Direito Constitucional, Direito Administrativo, Direito Penal, Igualdade Racial e de Gênero, Direito Penal Militar).
+- Mantenha "Matemática" separada de "Raciocínio Lógico" quando o edital separar os temas (não converta Matemática pura em RLM).
+- Ignore seções inteiras exatamente duplicadas no próprio PDF (ex.: blocos 7 e 8 repetidos).${position > 0 ? `
 
 INÍCIO DO EDITAL (apenas para identificar concurso e cargo):
 ${contextHead}` : ""}
@@ -1408,6 +1411,31 @@ ${chunk.text}`;
       // Disciplina colapsada em apenas 1 tópico ou 8% ou mais dos tópicos suspeitos -> usa IA
       if (minPerSubject < 2) return false;
       if (suspiciousCount > 0 && suspiciousCount / s.topics.length >= 0.08) return false;
+      // Controle de cobertura por seção (ignora bloco 'RELAÇÃO COM AULAS' do BNB para evitar falso positivo)
+      const allLines = editalPages.flatMap((p) => String(p.text || '').split(/\r?\n/));
+      let currentSection = '';
+      const sectionContentLines = new Map<string, number>();
+      for (const rawLine of allLines) {
+        const line = clean(rawLine);
+        if (!line) continue;
+        if (/rela[cç][aã]o\s+com\s+aulas/i.test(line)) { currentSection = ''; continue; }
+        if (TABLE_CHROME_LINE_RE.test(line) || INCIDENCE_ONLY_LINE_RE.test(line) || LEGEND_OR_CHECKLIST_LINE_RE.test(line)) continue;
+        const headerCandidate = line.replace(/^(?:[ivxlcdm\d]{1,4}(?:\.\d{1,2})?\s*[.\-–—)]?\s*)/i, '').replace(/:$/, '').trim();
+        if (line.length <= 88 && KNOWN_SUBJECT_HEADER_RE.test(headerCandidate)) {
+          const alias = SUBJECT_SUBHEADERS.find((r) => r.re.test(headerCandidate));
+          currentSection = normalizeSearch(alias ? alias.subject : prettySubject(headerCandidate));
+          if (!sectionContentLines.has(currentSection)) sectionContentLines.set(currentSection, 0);
+          continue;
+        }
+        if (currentSection && line.length >= 12 && !/^(?:cpf|pagina|p[aá]gina|\d+\/\d+)/i.test(line)) {
+          sectionContentLines.set(currentSection, (sectionContentLines.get(currentSection) ?? 0) + 1);
+        }
+      }
+      for (const [secKey, contentCount] of sectionContentLines.entries()) {
+        const extractedCount = bySubject.get(secKey) ?? 0;
+        if (extractedCount === 0 && contentCount >= 2) return false;
+        if (contentCount >= 4 && extractedCount < contentCount * 0.5) return false;
+      }
       return true;
     };
 
@@ -1666,6 +1694,7 @@ ${chunk.text}`;
     let uniqueTopics = normalizedMerged.topics;
     const aiSubjectCount = new Set(uniqueTopics.map((t) => normalizeSearch(t.subject))).size;
     if (
+      checkStructuredIntegrity(structured) &&
       structured.subjectCount >= 2 &&
       structured.topics.length >= 6 &&
       (aiSubjectCount < structured.subjectCount || uniqueTopics.length < structured.topics.length * 0.8)
@@ -1673,6 +1702,14 @@ ${chunk.text}`;
       uniqueTopics = structured.topics;
       if (structured.isVerticalized) meta.document_kind = "edital_verticalizado";
     }
+    // Deduplica tópicos idênticos na mesma disciplina (ex.: seções 7 e 8 repetidas no PDF da PMBA)
+    const seenTopicKeys = new Set<string>();
+    uniqueTopics = uniqueTopics.filter((item) => {
+      const k = `${normalizeSearch(item.subject)}::${normalizeSearch(item.topic).replace(/[^a-z0-9]+/g, ' ').trim()}`;
+      if (seenTopicKeys.has(k)) return false;
+      seenTopicKeys.add(k);
+      return true;
+    });
     if (uniqueTopics.length < 1) {
       await finishUsage(usage.event_id, "error", "INSUFFICIENT_TOPICS", selectedModel);
       await setDocumentStatus(documentId, user.id, "error");
@@ -1681,8 +1718,17 @@ ${chunk.text}`;
     if (meta.confidence < 0.65) meta.warnings.unshift("A IA indicou baixa confiança na identificação do cargo ou do conteúdo programático. Revise o mapa antes de iniciar as missões.");
 
     const coverage = parsed?._coverage ?? null;
+    const partialCount = Number(coverage?.chunks_partial || 0);
+    const isVisualPartial = coverage?.mode === "pdf_visual" && Boolean(coverage?.incomplete);
+    // Bloqueia gravação silenciosa de resposta cortada da IA (evita salvar só 6 de 12 disciplinas no 1º envio)
+    if (partialCount > 0 || isVisualPartial) {
+      await finishUsage(usage.event_id, "error", "PARTIAL_AI_RESPONSE", selectedModel);
+      await setDocumentStatus(documentId, user.id, "pending");
+      return reply(request, { error: "A resposta da IA foi cortada antes de concluir todas as disciplinas do edital. Nenhum mapa incompleto foi salvo; clique em reprocessar.", retryable: true, code: "PARTIAL_AI_RESPONSE", coverage, warnings: meta.warnings }, 422);
+    }
     const rows = uniqueTopics.map((item) => ({ subject: item.subject, unit_name: item.unit, topic: item.topic, edital_order: item.edital_order, subject_order: item.subject_order, learning_order: item.learning_order, difficulty: item.difficulty, prerequisite_topic: item.prerequisite_topic || null, pedagogical_reason: item.pedagogical_reason || null }));
-    const chunkPct = coverage?.chunks_selected ? Math.round((coverage.chunks_ok / coverage.chunks_selected) * 100) : 100;
+    const completeChunks = Math.max(0, Number(coverage?.chunks_ok || 0) - partialCount);
+    const chunkPct = coverage?.chunks_selected ? Math.round((completeChunks / coverage.chunks_selected) * 100) : 100;
     const pagesPct = coverage?.pdf_total_pages && coverage?.pages_with_text ? Math.round((coverage.pages_with_text / coverage.pdf_total_pages) * 100) : 100;
     // Tópicos, preservação de IDs/progresso e status do documento são uma única
     // transação. Sem v107, falha fechada: nunca tenta DELETE + POST separados.
