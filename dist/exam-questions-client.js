@@ -20,8 +20,18 @@
     return 'sem_gabarito';
   }
 
+  // Regra segura oficial: exclui substituídas, sem gabarito e vazamentos (mantém quality_status NULL).
+  function isUsableExamRow(row) {
+    if (!row) return false;
+    if (row.superseded_at) return false;
+    if (row.answer_unknown === true) return false;
+    if (String(row.quality_status || '').toLowerCase() === 'alternative_leak') return false;
+    return true;
+  }
+
   function mapExamRowToQuestion(row, portalDbId) {
-    if (!row || !row.statement || !Array.isArray(row.options) || row.options.length < 2) return null;
+    if (!isUsableExamRow(row)) return null;
+    if (!row.statement || !Array.isArray(row.options) || row.options.length < 2) return null;
     const options = row.options.slice(0, 5).map((o) => {
       if (typeof o === 'string') return o;
       if (o && typeof o === 'object') return String(o.text ?? o.label ?? o.value ?? '');
@@ -77,7 +87,21 @@
 
   const _examFetchCache = new Map();
   const _examInFlight = new Map();
+  const _blockedFpByScope = new Map();
   const EXAM_CACHE_TTL_MS = 300000;
+
+  async function fetchBlockedFingerprints(fetchFn, filter) {
+    const blocked = new Set();
+    const pageSize = 1000;
+    const blockedFilter = `and=(or(quality_status.eq.alternative_leak,answer_unknown.eq.true,superseded_at.not.is.null),${filter})`;
+    const res = await fetchFn(`exam_questions?${blockedFilter}&select=fingerprint&limit=${pageSize}`).catch(() => null);
+    if (!res || !res.ok) return blocked;
+    const rows = await res.json().catch(() => null);
+    if (Array.isArray(rows)) {
+      for (const r of rows) if (r?.fingerprint) blocked.add(String(r.fingerprint));
+    }
+    return blocked;
+  }
 
   async function fetchPortalExamQuestions(portalDbId, userId, options = {}) {
     if (!portalDbId && !userId) return [];
@@ -102,17 +126,25 @@
       const all = [];
       const pageSize = 1000;
       const filter = portalDbId
-        ? `or=(campaign_id.eq.${encodeURIComponent(portalDbId)},share_with_community.eq.true)`
-        : `user_id=eq.${encodeURIComponent(userId)}`;
+        ? `or(campaign_id.eq.${encodeURIComponent(portalDbId)},share_with_community.eq.true)`
+        : `user_id.eq.${encodeURIComponent(userId)}`;
+      // Filtro seguro: superseded_at IS NULL AND answer_unknown = false AND COALESCE(quality_status,'') <> 'alternative_leak'
+      const safeAnd = `and=(superseded_at.is.null,answer_unknown.eq.false,or(quality_status.is.null,quality_status.neq.alternative_leak),${filter})`;
       const fetchPage = async (page) => {
         const offset = page * pageSize;
-        const path = `exam_questions?superseded_at=is.null&${filter}&select=${encodeURIComponent(select)}&order=created_at.desc&limit=${pageSize}&offset=${offset}`;
+        const path = `exam_questions?${safeAnd}&select=${encodeURIComponent(select)}&order=created_at.desc&limit=${pageSize}&offset=${offset}`;
         const res = await fetchFn(path).catch(() => null);
         if (!res || !res.ok) return null;
         const rows = await res.json().catch(() => null);
         return Array.isArray(rows) ? rows : null;
       };
-      const firstRows = await fetchPage(0);
+      const [firstRows, blockedFps] = await Promise.all([
+        fetchPage(0),
+        fetchBlockedFingerprints(fetchFn, filter)
+      ]);
+      _blockedFpByScope.set(cacheKey, blockedFps);
+      // Espelha o conjunto bloqueado mais recente para o merge descartar cópias legadas de generated_study_content
+      w.__jcBlockedExamFingerprints = blockedFps;
       if (Array.isArray(firstRows) && firstRows.length) {
         for (const r of firstRows) {
           const mapped = mapExamRowToQuestion(r, portalDbId);
@@ -150,8 +182,22 @@
 
   function mergeExamQuestionsIntoPool(baseQuestions, examQuestions) {
     const base = Array.isArray(baseQuestions) ? baseQuestions : [];
-    const incoming = Array.isArray(examQuestions) ? examQuestions : [];
-    if (!incoming.length) return base;
+    const incoming = (Array.isArray(examQuestions) ? examQuestions : []).filter(isUsableExamRow);
+    const blockedFps = w.__jcBlockedExamFingerprints && typeof w.__jcBlockedExamFingerprints.has === 'function'
+      ? w.__jcBlockedExamFingerprints
+      : null;
+    const isBlockedItem = (item) => {
+      if (!item) return true;
+      if (item.superseded_at) return true;
+      if (String(item.quality_status || '').toLowerCase() === 'alternative_leak') return true;
+      if (blockedFps && blockedFps.size > 0) {
+        if (item.fingerprint && blockedFps.has(String(item.fingerprint))) return true;
+        if (item._fp && blockedFps.has(String(item._fp))) return true;
+      }
+      return false;
+    };
+    const safeBase = base.filter((item) => !isBlockedItem(item));
+    if (!incoming.length) return safeBase;
 
     const byFp = new Map();
     const byNorm = new Map();
@@ -161,15 +207,22 @@
     }
 
     const used = new Set();
-    const merged = base.map((item) => {
-      if (!item) return item;
+    const merged = safeBase.map((item) => {
       const match = (item._fp && byFp.get(item._fp)) || byNorm.get(questionKey(item));
       if (!match) return item;
       used.add(match);
-      // Preserva revisão manual local (personallyReviewed), mas anexa metadados de validação
+      // Preserva revisão manual local (personallyReviewed), mas propaga qualidade, validação e disciplina reclassificada do banco
       const isManualLocal = item.key_source === 'manual_revisado' && item.answer_key_validation === 'revisado';
+      const isManualSubj = ['manual', 'manual_revisado', 'humano', 'humana', 'revisado'].includes(String(item.subject_source || item.classification_source || '').toLowerCase());
+      const dbSubjectValid = match.subject && match.subject !== 'Outros';
+      const nextSubject = (!isManualSubj && dbSubjectValid) ? match.subject : item.subject;
+      const nextTopic = (!isManualSubj && match.topic && match.topic !== 'Geral') ? match.topic : item.topic;
       return {
         ...item,
+        subject: nextSubject,
+        topic: nextTopic,
+        quality_status: match.quality_status ?? item.quality_status ?? null,
+        answer_unknown: isManualLocal ? item.answer_unknown : Boolean(match.answer_unknown),
         examQuestionId: match.examQuestionId,
         status_validacao: match.status_validacao,
         gabarito_source: isManualLocal ? 'manual_revisado' : (match.gabarito_source || item.gabarito_source),
@@ -244,6 +297,7 @@
   }
 
   w.JCExamQuestions = {
+    isUsableExamRow,
     mapExamRowToQuestion,
     fetchPortalExamQuestions,
     mergeExamQuestionsIntoPool,

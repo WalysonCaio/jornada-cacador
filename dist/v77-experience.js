@@ -3247,7 +3247,7 @@
     const referencesSource=/\b(?:(?:no|nesse|neste|do|desse|deste)\s+(?:excerto|trecho|fragmento)|(?:no|do|ao|o|segundo o|conforme o|com o)\s+texto(?:\s+\d+)?(?!\s+(?:constitucional|legal|normativo|da (?:lei|constituicao)|do (?:artigo|codigo)))|nas?\s+linhas?\s+\d+|nos?\s+versos?\s+\d+)\b/.test(topicKey(statement));
     const quotedSupport=/[“"‘']([^”"’']{12,})[”"’']/.test(statement)&&!/\b(?:em relacao ao texto|segundo o texto|de acordo com o texto|conforme o texto)\b/.test(topicKey(statement));
     const hasSupport=associated.length>=12||String(parts.base||'').length>=35||quotedSupport;
-    const explicit=item?.needs_source===true||item?.structure_needs_review===true||item?.review_status==='source_not_matched'||['incomplete','needs_source','source_not_matched'].includes(String(item?.quality_status||''));
+    const explicit=item?.needs_source===true||item?.structure_needs_review===true||item?.review_status==='source_not_matched'||Boolean(item?.superseded_at)||['incomplete','needs_source','source_not_matched','alternative_leak'].includes(String(item?.quality_status||'').toLowerCase());
     const needsSource=explicit||missing.length>0||(referencesSource&&!hasSupport);
     const reason=missing.length?`Faltam as assertivas ${missing.join(', ')} citadas nas alternativas. Confira o PDF antes do treino.`:referencesSource&&!hasSupport?'A questão faz referência a um texto ou excerto não recuperado. Confira o PDF antes do treino.':explicit?(item?.quality_reason||'A fonte ou a estrutura da questão aguarda revisão.'):'Estrutura disponível para conferência.';
     return{needs_source:needsSource,needs_review:needsSource,quality_status:needsSource?'needs_source':'complete',reason,missing_assertions:missing};

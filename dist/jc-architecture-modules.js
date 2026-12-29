@@ -476,7 +476,7 @@
       if (sourceKind !== 'native' && q.campaign_id && !campaignIds.has(String(q.campaign_id)) && !q.from_community && !q.is_community) return;
       if (q.id && seenIds.has(String(q.id))) return;
       if (q.id) seenIds.add(String(q.id));
-      if (q.answer_unknown || q.annulled || q.anulada || q.needs_review || q.classification_needs_review ||
+      if (q.superseded_at || String(q.quality_status || '').toLowerCase() === 'alternative_leak' || q.answer_unknown || q.annulled || q.anulada || q.needs_review || q.classification_needs_review ||
           (q.key_source === 'ia_sugerido' && q.answer_key_validation !== 'revisado') ||
           /\[Gabarito sugerido pela IA\b/i.test(String(q.explanation || '')) && q.key_source !== 'manual_revisado' ||
           ['sem_gabarito', 'anulada'].includes(keyStatus(q)) ||
@@ -4927,7 +4927,9 @@
         const suggested = !manuallyReviewed && ((item.key_source === 'ia_sugerido' && item.answer_key_validation !== 'revisado') ||
           /^\s*(?:🤖\s*)?\[?Gabarito sugerido (?:pela|por) IA\b/i.test(String(item.explanation || '')));
         const annulled = Boolean(item.annulled || item.anulada);
-        const usableKey = validStructure && validIndex && !item.answer_unknown && !suggested && !annulled;
+        const blockedQuality = Boolean(item.superseded_at || String(item.quality_status || '').toLowerCase() === 'alternative_leak');
+        const usableKey = validStructure && validIndex && !item.answer_unknown && !suggested && !annulled && !blockedQuality;
+        if (blockedQuality) problems.push('alternative_leak');
         if (annulled) { report.annulledCount++; problems.push('annulled'); }
         else if (validStructure && !usableKey) { report.pendingKeyCount++; problems.push('pending_answer_key'); }
         if (suggested) { report.suggestedKeyCount++; problems.push('suggested_answer_key'); }

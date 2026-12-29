@@ -3065,7 +3065,7 @@ function _getQuestionPoolSignature(){
   return `${scope}|${tracker.generation}`;
 }
 function _questionCanTrain(item,subject='all'){
-  if(!item||item.needs_review||item.classification_needs_review||item.answer_unknown||item.annulled||item.anulada)return false;
+  if(!item||item.superseded_at||String(item.quality_status||'').toLowerCase()==='alternative_leak'||item.needs_review||item.classification_needs_review||item.answer_unknown||item.annulled||item.anulada)return false;
   const root=typeof window!=='undefined'?window:globalThis;
   const raw=item.correct_index;
   if(!['number','string'].includes(typeof raw)||String(raw).trim()===''||!Number.isInteger(Number(raw))||Number(raw)<0||!Array.isArray(item.options)||Number(raw)>=item.options.length)return false;
@@ -4389,8 +4389,11 @@ window.isValidFlashcardItem=isValidFlashcardItem;
 function isValidPedagogicalQuestion(qItem,validationOptions={}){
   if(typeof isHunterManualArtifact==='function'&&isHunterManualArtifact(qItem))return false;
   if(!qItem||typeof qItem!=='object')return false;
+  if(qItem.answer_unknown===true)return false;
+  if(String(qItem.quality_status||'').toLowerCase()==='alternative_leak')return false;
   const st=String(qItem.statement||'').trim();
   const opts=Array.isArray(qItem.options)?qItem.options.map(o=>String(o??'').trim()):[];
+  if(/•\s*alternativa/i.test(st)||opts.some(o=>/•\s*alternativa/i.test(o)))return false;
   if(st.length<12||opts.length<2||opts.length>5||opts.some(o=>!o))return false;
   const optionKeys=opts.map(o=>(typeof window.answerOptionText==='function'?window.answerOptionText(o):o).normalize('NFC').replace(/\s+/g,' '));
   if(new Set(optionKeys).size!==opts.length)return false;
@@ -4454,7 +4457,7 @@ const _prevPreservedQs=(ALL_QUESTIONS||[]).filter(item=>item&&(item.is_community
 const _mergedQs=[],_seenQKeys=new Set();
 const personallyReviewed=_customCampQs.filter(item=>item?.key_source==='manual_revisado'&&item?.answer_key_validation==='revisado');
 for(const item of [...personallyReviewed,..._genRowQs,..._customCampQs,..._prevPreservedQs]){
-  if(!item||!Array.isArray(item.options)||item.options.length<2||item.options.length>5||item.options.some(option=>!String(option??'').trim())||isInvalidTrailSubject(item.subject,item.topic)||!isValidPedagogicalQuestion(item,{allowSourceReview:true})||(typeof window.isHunterManualArtifact==='function'&&window.isHunterManualArtifact(item)))continue;
+  if(!item||item.superseded_at||String(item.quality_status||'').toLowerCase()==='alternative_leak'||!Array.isArray(item.options)||item.options.length<2||item.options.length>5||item.options.some(option=>!String(option??'').trim())||isInvalidTrailSubject(item.subject,item.topic)||!isValidPedagogicalQuestion(item,{allowSourceReview:true})||(typeof window.isHunterManualArtifact==='function'&&window.isHunterManualArtifact(item)))continue;
   const key=questionFingerprint(item);if(_seenQKeys.has(key))continue;_seenQKeys.add(key);_mergedQs.push(item);
 }
 const _eqRows=typeof window.JCExamQuestions?.fetchPortalExamQuestions==='function'?await window.JCExamQuestions.fetchPortalExamQuestions(portalDbId,userId).catch(()=>[]):[];if(!currentScope())return false;ALL_QUESTIONS=typeof window.JCExamQuestions?.mergeExamQuestionsIntoPool==='function'?window.JCExamQuestions.mergeExamQuestionsIntoPool(_mergedQs,_eqRows):_mergedQs;

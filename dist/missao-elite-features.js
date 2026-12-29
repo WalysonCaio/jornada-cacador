@@ -42,7 +42,7 @@
   };
 
   const validKeyIndex = (item) => {
-    if (!item || item.answer_unknown || item.annulled || item.anulada) return null;
+    if (!item || item.superseded_at || String(item.quality_status || '').toLowerCase() === 'alternative_leak' || item.answer_unknown || item.annulled || item.anulada) return null;
     const raw = item.correct_index;
     if (raw === null || raw === undefined || typeof raw === 'boolean') return null;
     if (typeof raw === 'string' && raw.trim() === '') return null;

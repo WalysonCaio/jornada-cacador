@@ -34,9 +34,10 @@ async function fetchPendingQuestions(priority: string, limit: number) {
   params.set("select", "id,statement,options,subject,topic,board,gabarito_source");
   params.set("status_validacao", "eq.pendente");
   params.set("superseded_at", "is.null");
+  params.set("answer_unknown", "eq.false");
   params.set("resposta_ia", "is.null");
   params.set("validation_attempts", "lt.3");
-  params.set("or", "(validation_error.is.null,validation_error.not.like.passes_divergentes*)");
+  params.set("and", "(or(validation_error.is.null,validation_error.not.like.passes_divergentes*),or(quality_status.is.null,quality_status.neq.alternative_leak))");
   if (priority !== "all") params.set("gabarito_source", `eq.${priority}`);
   params.set("order", "gabarito_source.desc,fingerprint.asc");
   params.set("limit", String(limit));

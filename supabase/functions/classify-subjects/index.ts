@@ -113,6 +113,8 @@ Deno.serve(async (req) => {
     .in("subject_origem", ["pacote", "padrao"])
     .is("subject_proposta", null)
     .is("superseded_at", null)
+    .eq("answer_unknown", false)
+    .or("quality_status.is.null,quality_status.neq.alternative_leak")
     .order("id")
     .limit(limit);
   if (error) return Response.json({ error: error.message }, { status: 500 });
